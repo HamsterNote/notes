@@ -5,6 +5,7 @@ import { chromium } from "playwright"
 
 const server = await createServer({
   configFile: "vite.demo.config.ts",
+  cacheDir: "node_modules/.vite-markdown-export-check",
   server: { host: "127.0.0.1", port: 0, watch: null }
 })
 let browser
