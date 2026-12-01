@@ -102,7 +102,7 @@
     "@hamster-note/painting-toolbar": "file:vendor/hamster-note-painting-0.8.4-57a82fb.tgz"
   },
   "dependencies": {
-    "@hamster-note/components": "^0.2.1-beta.2",
+    "@hamster-note/components": "file:vendor/hamster-note-components-0.4.0-beta.0.tgz",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-list": "3.31.3",
     "@tiptap/extension-table": "3.31.3",

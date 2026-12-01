@@ -153,16 +153,17 @@ select {
   flex: 0 0 auto;
   width: 44px;
   height: 24px;
+  min-height: 0;
   padding: 0;
   border: none;
   border-radius: 999px;
-  background: rgba(15, 23, 42, 0.15);
+  background: var(--hn-color-border-strong);
   cursor: pointer;
   transition: background 0.2s ease;
 }
 
 .demo-switch--on {
-  background: #3b82f6;
+  background: var(--hn-color-accent);
 }
 
 .demo-switch-thumb {
@@ -172,7 +173,7 @@ select {
   width: 18px;
   height: 18px;
   border-radius: 50%;
-  background: white;
+  background: var(--hn-color-text);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
   transition: transform 0.2s ease;
 }
@@ -183,7 +184,7 @@ select {
 
 .demo-switch:focus-visible {
   outline: none;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.35);
+  box-shadow: var(--hn-focus-ring);
 }
 
 /* 文本输入 / 文档选择 */
@@ -217,56 +218,7 @@ select {
   gap: 0.5rem;
 }
 
-.demo-button {
-  flex: 1;
-  padding: 0.6rem 0.75rem;
-  border: 1px solid rgba(15, 23, 42, 0.12);
-  border-radius: 10px;
-  background: #f8fafc;
-  color: #1e293b;
-  font-size: 0.9rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition:
-    border-color 0.15s ease,
-    box-shadow 0.15s ease,
-    background 0.15s ease,
-    opacity 0.15s ease;
-}
-
-.demo-button:hover:not(:disabled) {
-  background: #ffffff;
-  border-color: rgba(59, 130, 246, 0.4);
-}
-
-/* :focus-visible 保证键盘聚焦时显示可见焦点环，鼠标点击不冗余高亮 */
-.demo-button:focus-visible {
-  outline: none;
-  border-color: #3b82f6;
-  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.15);
-}
-
-.demo-button:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-.demo-button--small {
-  flex: 0 0 auto;
-  padding: 0.25rem 0.6rem;
-  font-size: 0.78rem;
-}
-
-.demo-layout--dark .demo-button {
-  border-color: rgba(226, 232, 240, 0.16);
-  background: #0f172a;
-  color: #f1f5f9;
-}
-
-.demo-layout--dark .demo-button:hover:not(:disabled) {
-  background: #1e293b;
-  border-color: rgba(59, 130, 246, 0.4);
-}
+.demo-button { flex: 1; min-width: 0; padding-block: 0.45rem; }
 
 /* ===== 侧栏：诊断列表与宿主事件日志 ===== */
 .demo-note-list {

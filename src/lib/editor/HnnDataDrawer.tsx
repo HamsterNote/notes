@@ -1,5 +1,4 @@
-import { Button, Drawer } from "@hamster-note/components"
-import "@hamster-note/components/styles.css"
+import { Button, Drawer, TextField } from "@hamster-note/components"
 import {
   DrawingSurface,
   type DrawingTool,
@@ -338,10 +337,9 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
                 {draft.cards.map((card) => (
                   <li className="hn-editor-card-item" key={card.id}>
                     <div className="hn-editor-card-item-head">
-                      <input
-                        className="hn-editor-card-title"
+                      <TextField
                         value={card.title}
-                        aria-label={`卡片 ${card.id} 标题`}
+                        label={`卡片 ${card.id} 标题`}
                         onChange={(event) => updateCard(card.id, { title: event.target.value })}
                       />
                       <span className="hn-editor-card-meta">{card.id}</span>
@@ -372,15 +370,15 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
             <>
               <div className="hn-editor-drawing-toolbar" role="toolbar" aria-label="画板工具">
                 {DRAWING_TOOLS.map((item) => (
-                  <button
+                  <Button
                     key={item.tool}
-                    type="button"
-                    className="hn-editor-drawing-tool"
+                    size="small"
+                    variant={tool === item.tool ? "primary" : "secondary"}
                     aria-pressed={tool === item.tool}
                     onClick={() => setTool(item.tool)}
                   >
                     {item.label}
-                  </button>
+                  </Button>
                 ))}
               </div>
               <div className="hn-editor-drawing-canvas">

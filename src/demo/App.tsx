@@ -17,6 +17,7 @@ import {
   formatDiagnostics,
   type DemoSaveHandler
 } from "./hostHandlers"
+import { Button, ThemeProvider } from "@hamster-note/components"
 import "katex/dist/katex.min.css"
 import "./app.css"
 
@@ -402,7 +403,7 @@ export function App(props: AppProps = {}) {
   if (!active) return null
 
   return (
-    <div className={theme === "dark" ? "demo-layout demo-layout--dark" : "demo-layout"}>
+    <ThemeProvider mode={theme} accent="var(--hn-theme, #3b82f6)"><div className={theme === "dark" ? "demo-layout demo-layout--dark" : "demo-layout"}>
       <aside className="demo-sidebar">
         <div className="demo-sidebar-header">
           <h2>演示宿主</h2>
@@ -426,12 +427,12 @@ export function App(props: AppProps = {}) {
             ))}
           </select>
           <div className="demo-button-row">
-            <button type="button" className="demo-button" onClick={reloadActive}>重新载入</button>
-            <button type="button" className="demo-button" onClick={createBlankDocument}>新建空文档</button>
+            <Button className="demo-button" onClick={reloadActive}>重新载入</Button>
+            <Button className="demo-button" onClick={createBlankDocument}>新建空文档</Button>
           </div>
           <div className="demo-button-row">
-            <button type="button" className="demo-button" onClick={() => hnnInputRef.current?.click()}>打开 .hnn 文件</button>
-            <button type="button" className="demo-button" onClick={() => markdownInputRef.current?.click()}>打开 .md 文件</button>
+            <Button className="demo-button" onClick={() => hnnInputRef.current?.click()}>打开 .hnn 文件</Button>
+            <Button className="demo-button" onClick={() => markdownInputRef.current?.click()}>打开 .md 文件</Button>
           </div>
           <input ref={hnnInputRef} type="file" accept=".hnn,.json,application/json" hidden tabIndex={-1} aria-hidden="true" onChange={handleFileChange("hnn")} />
           <input ref={markdownInputRef} type="file" accept=".md,.markdown,text/markdown" hidden tabIndex={-1} aria-hidden="true" onChange={handleFileChange("markdown")} />
@@ -442,15 +443,15 @@ export function App(props: AppProps = {}) {
         <section className="demo-control-group">
           <label className="demo-toggle-row">
             <span className="demo-control-label">深色主题</span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               role="switch"
               aria-checked={theme === "dark"}
               className={`demo-switch ${theme === "dark" ? "demo-switch--on" : ""}`}
               onClick={() => setTheme((current) => (current === "light" ? "dark" : "light"))}
             >
               <span className="demo-switch-thumb" />
-            </button>
+            </Button>
           </label>
           <p className="demo-hint">经 NoteEditor 的 theme prop 切换 hn-* token。</p>
         </section>
@@ -463,8 +464,8 @@ export function App(props: AppProps = {}) {
           </output>
           <output className="demo-output demo-output--muted">{changeNote}</output>
           <div className="demo-button-row">
-            <button type="button" className="demo-button" disabled={storedActive === null} onClick={() => { void simulateExternalEdit() }}>模拟另一客户端修改</button>
-            <button type="button" className="demo-button" disabled={storedActive === null} onClick={downloadStoredHnn}>下载已存 HNN</button>
+            <Button className="demo-button" disabled={storedActive === null} onClick={() => { void simulateExternalEdit() }}>模拟另一客户端修改</Button>
+            <Button className="demo-button" disabled={storedActive === null} onClick={downloadStoredHnn}>下载已存 HNN</Button>
           </div>
           <p className="demo-hint">保存经真实 CAS 比较；外部修改后再次保存会冲突，可重试或重新载入采用对方版本。</p>
         </section>
@@ -474,8 +475,8 @@ export function App(props: AppProps = {}) {
           <span className="demo-control-label">图片上传</span>
           <label className="demo-toggle-row">
             <span className="demo-hint">下次上传失败一次</span>
-            <button
-              type="button"
+            <Button
+              variant="ghost"
               role="switch"
               aria-checked={failNextUpload}
               className={`demo-switch ${failNextUpload ? "demo-switch--on" : ""}`}
@@ -485,7 +486,7 @@ export function App(props: AppProps = {}) {
               }}
             >
               <span className="demo-switch-thumb" />
-            </button>
+            </Button>
           </label>
           <p className="demo-hint">演示上传不发送文件，返回持久 https 示例地址（codec 仅允许 http/https）。</p>
         </section>
@@ -534,7 +535,7 @@ export function App(props: AppProps = {}) {
         <section className="demo-control-group" aria-labelledby="demo-events-label">
           <div className="demo-events-header">
             <span className="demo-control-label" id="demo-events-label">宿主事件</span>
-            <button type="button" className="demo-button demo-button--small" onClick={() => setEvents([])}>清空</button>
+            <Button size="small" onClick={() => setEvents([])}>清空</Button>
           </div>
           {events.length === 0 ? (
             <p className="demo-hint">保存 / 冲突 / 上传 / 引用激活 / 导出等回调事件会出现在这里。</p>
@@ -584,6 +585,6 @@ export function App(props: AppProps = {}) {
           />
         </div>
       </main>
-    </div>
+    </div></ThemeProvider>
   )
 }

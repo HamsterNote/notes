@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client"
 import { NoteDocumentProvider, NoteEditorView, type NoteDocumentController, type NotePublicState, type SaveTerminal } from "../lib"
 import { demoFixtures } from "./fixtures"
 import { createHnnNodeId } from "../lib/hnn/nodeId"
+import { Button, TextField, ThemeProvider } from "@hamster-note/components"
 import "./shared.css"
 
 const rawBlocks = demoFixtures[0]!.document.data["content"]
@@ -62,16 +63,16 @@ export function SharedDemo() {
       }
     } finally { setFreezePending(false) }
   }
-  return <main className="shared-workspace">
+  return <ThemeProvider mode="light"><main className="shared-workspace">
     <header className="shared-header">
-      <input aria-label="笔记标题" value={title} disabled={state?.inputFrozen} onChange={(event) => {
+      <TextField label="笔记标题" value={title} disabled={state?.inputFrozen} onChange={(event) => {
         const identity = controller?.getState().identity
         if (!identity) return
         const result = controller.updateHostSnapshot({ changeId: ++changeId.current, value: { title: event.target.value, summary: "" } }, { expectedSessionId: identity.sessionId })
         if (result.kind === "accepted") setTitle(event.target.value)
       }} />
       <span role="status">{labels[state?.save ?? "clean"]}</span>
-      <button type="button" onClick={() => { void save() }}>保存笔记</button>
+      <Button variant="primary" onClick={() => { void save() }}>保存笔记</Button>
       <label><input type="checkbox" checked={panes.includes("a")} onChange={(event) => changePane("a", event.target.checked)} />左栏</label>
       <label><input type="checkbox" checked={panes.includes("b")} onChange={(event) => changePane("b", event.target.checked)} />右栏</label>
       <label><input type="checkbox" checked={state?.inputFrozen ?? false} disabled={freezePending} onChange={(event) => { void toggleFreeze(event.target.checked) }} />锁定输入</label>
@@ -94,7 +95,7 @@ export function SharedDemo() {
         {panes.map((viewId) => <NoteEditorView key={viewId} viewId={viewId} />)}
       </section>
     </NoteDocumentProvider>
-  </main>
+  </main></ThemeProvider>
 }
 
 createRoot(document.getElementById("root")!).render(<StrictMode><SharedDemo /></StrictMode>)

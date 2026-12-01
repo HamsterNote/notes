@@ -76,7 +76,6 @@ export async function checkPictureInsertion(page, url, evidenceDir) {
   dialog = page.getByRole("dialog", { name: "插入图像" })
   await dialog.locator("input[type=file]").setInputFiles({ name: "legacy.png", mimeType: "image/png", buffer: png })
   const confirm = dialog.getByRole("button", { name: "确认插入", exact: true })
-  await page.waitForFunction(() => !document.querySelector("#legacy .hn-picture-dialog__confirm")?.disabled)
   await confirm.click()
   await page.waitForFunction(() => window.legacyPictureSnapshot?.data.content[1]?.attrs.src === "hamster_note_data/images/0123456789abcdef0123456789abcdef.png")
   await legacy.locator(".hn-editor-picture-img").waitFor()

@@ -2,6 +2,7 @@ import { EditorContent } from "@tiptap/react"
 import { createContext, useContext, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import { DocumentSession, type DocumentView } from "./documentSession"
 import { HnnDataDrawer } from "./HnnDataDrawer"
+import { NotesTheme } from "./NotesTheme"
 import { HostReferenceUI } from "./HostReferenceUI"
 import { PictureUploadControls } from "./NoteEditor"
 import { PictureUploadDialog } from "./PictureUploadDialog"
@@ -107,16 +108,18 @@ export function NoteEditorView({
       if (href?.startsWith("hnmagic:") && isSafeHnnUrl(href)) event.preventDefault()
     }}>
     <div style={layout ? { boxSizing: "border-box", paddingTop: occupied.top, paddingBottom: occupied.bottom } : undefined}>
-      <div inert={locked}>
-        <EditorContent editor={record?.editor ?? null} />
-        {record?.references && <HostReferenceUI editor={record.editor} installer={record.references} />}
-      </div>
-      {/* Reserve toolbar space after every flow control, including upload
-          retry/cancel actions, so the floating bar cannot cover those actions. */}
-      {record?.pictureUpload && <PictureUploadControls installer={record.pictureUpload} theme={theme} disabled={locked}
-        {...(pictureDialog?.uploadId ? { excludeUploadId: pictureDialog.uploadId } : {})} />}
+      <NotesTheme mode={theme}>
+        <div inert={locked}>
+          <EditorContent editor={record?.editor ?? null} />
+          {record?.references && <HostReferenceUI editor={record.editor} installer={record.references} />}
+        </div>
+        {/* Reserve toolbar space after every flow control, including upload
+            retry/cancel actions, so the floating bar cannot cover those actions. */}
+        {record?.pictureUpload && <PictureUploadControls installer={record.pictureUpload} theme={theme} disabled={locked}
+          {...(pictureDialog?.uploadId ? { excludeUploadId: pictureDialog.uploadId } : {})} />}
+      </NotesTheme>
     </div>
-    {record && session && <>
+    {record && session && <NotesTheme mode={theme}>
       <HnnDataDrawer editor={record.editor} theme={theme} coordinator={bridge} inputFrozen={state?.inputFrozen ?? false} />
       <ViewToolbar
         files={files}
@@ -144,6 +147,6 @@ export function NoteEditorView({
         onConfirm={(file) => session.confirmPictureDialog(viewId, file)}
         onClose={() => session.closePictureDialog(viewId)}
       />}
-    </>}
+    </NotesTheme>}
   </div>
 }

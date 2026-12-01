@@ -61,7 +61,7 @@ function renderDialog(uploadId?: string) {
 }
 
 async function select(view: ReturnType<typeof renderDialog>, file: File) {
-  const input = view.container.querySelector<HTMLInputElement>("input[type='file']")!
+  const input = view.getByRole("dialog").querySelector<HTMLInputElement>("input[type='file']")!
   fireEvent.change(input, { target: { files: [file] } })
   await waitFor(() => expect((view.getByRole("button", { name: "确认插入" }) as HTMLButtonElement).disabled).toBe(false))
 }
@@ -103,8 +103,8 @@ describe("图像确认模态框", () => {
 
   it("Esc 和关闭按钮取消，遮罩不关闭；Tab 在对话框内循环", () => {
     const view = renderDialog()
-    const backdrop = view.container.querySelector(".hn-picture-dialog-backdrop")!
-    fireEvent.mouseDown(backdrop)
+    const backdrop = view.baseElement.querySelector(".hn-dialog__backdrop")!
+    fireEvent.pointerDown(backdrop)
     fireEvent.click(backdrop)
     expect(view.onClose).not.toHaveBeenCalled()
     const close = view.getByRole("button", { name: "关闭图像对话框" })

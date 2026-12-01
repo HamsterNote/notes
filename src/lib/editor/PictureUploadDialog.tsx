@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type DragEvent, type KeyboardEvent } from "react"
+import { Button, Dialog, Icon, Loading } from "@hamster-note/components"
+import { useEffect, useLayoutEffect, useRef, useState, type DragEvent } from "react"
 import { validatePictureFile, type PictureUploadInstaller } from "./pictureUpload"
 
 export interface PictureUploadDialogProps {
@@ -22,7 +23,6 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
   const [selectionError, setSelectionError] = useState<string | null>(null)
   const [uploadState, setUploadState] = useState(() => installer.getState())
   const [confirmError, setConfirmError] = useState<string | null>(null)
-  const dialogRef = useRef<HTMLDivElement | null>(null)
   const selectRef = useRef<HTMLButtonElement | null>(null)
   const inputRef = useRef<HTMLInputElement | null>(null)
   const latestClose = useRef(props.onClose)
@@ -74,8 +74,11 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
 
   useEffect(() => {
     const previous = props.anchor ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null)
-    selectRef.current?.focus()
+    // Dialog focuses its first control on the next frame. Keep the picker as
+    // the initial target while preserving the existing Tab order.
+    const frame = requestAnimationFrame(() => selectRef.current?.focus())
     return () => {
+      cancelAnimationFrame(frame)
       if (previous?.isConnected) previous.focus({ preventScroll: true })
     }
   }, [props.anchor])
@@ -90,48 +93,19 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
     if (!id) setConfirmError("目标块已不存在或当前不可插图")
   }
 
-  const onKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.key === "Escape") {
-      event.preventDefault()
-      event.stopPropagation()
-      props.onClose()
-      return
-    }
-    if (event.key !== "Tab") return
-    const controls = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>("button:not(:disabled), input:not(:disabled)") ?? [])
-      .filter((element) => !element.hidden && element.getAttribute("aria-hidden") !== "true")
-    const first = controls[0]
-    const last = controls[controls.length - 1]
-    if (!first || !last) return
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault()
-      last.focus()
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault()
-      first.focus()
-    }
-  }
-
   const drop = (event: DragEvent<HTMLButtonElement>): void => {
     event.preventDefault()
     choose(event.dataTransfer.files[0])
   }
 
   const failed = uploadItem?.status === "failed"
-  return <div className="hn-picture-dialog-backdrop">
-    <div
-      ref={dialogRef}
-      className="hn-picture-dialog"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="hn-picture-dialog-title"
-      onKeyDown={onKeyDown}
-    >
-      <button type="button" className="hn-picture-dialog__close" aria-label="关闭图像对话框" onClick={props.onClose}>×</button>
-      <h2 id="hn-picture-dialog-title">插入图像</h2>
-      <button
-        ref={selectRef}
-        type="button"
+  return (
+    <Dialog open title="插入图像" className="hn-picture-dialog" onClose={props.onClose} closeOnBackdrop={false}>
+      <Button variant="ghost" size="small" className="hn-picture-dialog__close" aria-label="关闭图像对话框" onClick={props.onClose}>
+        <Icon name="close" />
+      </Button>
+      <Button
+        {...{ ref: selectRef }}
         className="hn-picture-dialog__dropzone"
         disabled={!!uploadId}
         onClick={() => inputRef.current?.click()}
@@ -139,7 +113,7 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
         onDrop={drop}
       >
         {file ? file.name : "点击选择或拖入一张图片"}
-      </button>
+      </Button>
       <input
         ref={inputRef}
         type="file"
@@ -152,17 +126,17 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
           event.currentTarget.value = ""
         }}
       />
-      {validating && <p role="status">正在校验图片…</p>}
+      {validating && <Loading size="small" text="正在校验图片…" />}
       {preview && <img className="hn-picture-dialog__preview" src={preview} alt="图片预览" />}
       {(selectionError || confirmError) && <p className="hn-picture-dialog__error" role="alert">{selectionError ?? confirmError}</p>}
       {uploadItem && <div className="hn-picture-dialog__upload" data-status={uploadItem.status}>
-        {uploadItem.status === "uploading" ? <p role="status">上传中（第 {uploadItem.attempt} 次尝试）…</p> : <p className="hn-picture-dialog__error" role="alert">{errorText(uploadItem.error)}</p>}
-        {failed && <button type="button" onClick={() => installer.retry(uploadItem.uploadId)}>重试上传</button>}
+        {uploadItem.status === "uploading" ? <Loading size="small" text={`上传中（第 ${uploadItem.attempt} 次尝试）…`} /> : <p className="hn-picture-dialog__error" role="alert">{errorText(uploadItem.error)}</p>}
+        {failed && <Button size="small" onClick={() => installer.retry(uploadItem.uploadId)}>重试上传</Button>}
       </div>}
       <div className="hn-picture-dialog__actions">
-        <button type="button" onClick={props.onClose}>取消</button>
-        <button type="button" className="hn-picture-dialog__confirm" disabled={!file || !valid || validating || !!uploadId} onClick={confirm}>确认插入</button>
+        <Button onClick={props.onClose}>取消</Button>
+        <Button variant="primary" className="hn-picture-dialog__confirm" disabled={!file || !valid || validating || !!uploadId} onClick={confirm}>确认插入</Button>
       </div>
-    </div>
-  </div>
+    </Dialog>
+  )
 }

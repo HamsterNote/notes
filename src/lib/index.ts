@@ -10,6 +10,7 @@
  * 本身仍在，删除在任务 8.1）。schema、extensions、EditorSession、installer 及任何
  * ProseMirror 句柄一律不公开；根入口是封闭模型。
  */
+import "@hamster-note/components/styles.css"
 import "./styles.css"
 
 export { NoteDocumentProvider, NoteEditorView } from "./editor/NoteDocumentProvider"
