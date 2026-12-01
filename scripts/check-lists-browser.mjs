@@ -113,6 +113,30 @@ try {
     await page.screenshot({ path: `${evidenceDir}/lists-${width}.png`, fullPage: true })
     assert.deepEqual(errors, [])
     console.log(`PASS ${width}px: Enter/exit, indent/lift, freeze, failed save/retry/reopen, shared undo/redo; screenshot saved`)
+    await reset("列表与抽屉")
+    await page.getByText("共享视图", { exact: true }).click()
+    for (const [view, mode, surface, text, backgroundColor, color] of [
+      [pane, "light", "#fff", "#18181b", "rgb(255, 255, 255)", "rgb(24, 24, 27)"],
+      [peer, "dark", "#111114", "#f4f4f5", "rgb(17, 17, 20)", "rgb(244, 244, 245)"]
+    ]) {
+      await view.getByLabel("编辑卡片", { exact: true }).click()
+      const dialog = page.getByRole("dialog")
+      const palette = await dialog.evaluate(panel => {
+        const style = getComputedStyle(panel)
+        return {
+          portal: panel.parentElement?.parentElement === panel.ownerDocument.body,
+          mode: panel.parentElement?.dataset.mode,
+          surface: style.getPropertyValue("--hn-color-surface").trim(),
+          text: style.getPropertyValue("--hn-color-text").trim(),
+          backgroundColor: style.backgroundColor,
+          color: style.color
+        }
+      })
+      assert.deepEqual(palette, { portal: true, mode, surface, text, backgroundColor, color })
+      await dialog.getByRole("button", { name: "取消", exact: true }).click()
+      await dialog.waitFor({ state: "detached" })
+    }
+    console.log(`PASS ${width}px: light/dark card drawers inherit computed surface and text tokens in the body portal`)
     for (const kind of ["card", "drawing"]) {
       await reset("列表与抽屉")
       await page.getByText("共享视图", { exact: true }).click()

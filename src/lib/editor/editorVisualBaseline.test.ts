@@ -162,11 +162,9 @@ describe("7.5 基线：popover 表面与 hn-popover-in 动效语言", () => {
     expect(popover).toContain("animation: hn-popover-in 0.12s ease")
   })
 
-  it("reduced-motion 下关闭 mini popover 淡入；三个独立 CSS 组件各有 reduced-motion 处理", () => {
+  it("reduced-motion 下关闭 notes 自有的两个浮层淡入", () => {
     expect(css).toContain("prefers-reduced-motion: reduce")
-    for (const standalone of [hostReferenceCss, noteSaveStatusCss, markdownExportCss]) {
-      expect(standalone).toContain("prefers-reduced-motion")
-    }
+    expect(hostReferenceCss).toContain("prefers-reduced-motion: reduce")
     // 引用候选菜单镜像同一淡入语言（独立 keyframes，不依赖 styles.css 的规则体）
     expect(hostReferenceCss).toContain("@keyframes hn-reference-popover-in")
   })
@@ -358,12 +356,12 @@ describe("7.5 基线：Drawer 60vh 与组件库 token 映射", () => {
     expect(exportSource).toContain('"--hn-drawer-size": "60vh"')
   })
 
-  it("portal 里的 Drawer 面板把组件库 --hn-color-* 映射回编辑壳调色板", () => {
-    const mapping = ruleBody(css, ".hn-editor-data-drawer {")
-    expect(mapping).toContain("--hn-color-surface: var(--hn-bg")
-    expect(mapping).toContain("--hn-color-text: var(--hn-text")
-    expect(mapping).toContain("--hn-color-accent: var(--hn-theme")
-    expect(mapping).toContain("--hn-color-danger: var(--hn-danger")
+  it("抽屉业务内容直接消费组件库 token", () => {
+    const card = ruleBody(css, ".hn-editor-card-item {")
+    expect(card).toContain("background: var(--hn-color-surface-hover)")
+    expect(card).toContain("border: 1px solid var(--hn-color-border)")
+    expect(ruleBody(css, ".hn-editor-data-drawer-error {")).toContain("color: var(--hn-color-danger)")
+    expect(ruleBody(markdownExportCss, ".hn-markdown-export-preview {")).toContain("font-family: var(--hn-font-mono)")
   })
 })
 

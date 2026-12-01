@@ -69,7 +69,7 @@ export function Fixture() {
         localStorage.setItem("ham237", JSON.stringify(payload.document)); return Promise.resolve()
       }}>
       <div style={{ maxWidth: 960, margin: "auto", padding: 8 }}>
-        <NoteEditorView viewId="a" /><details><summary>共享视图</summary><NoteEditorView viewId="b" /></details>
+        <NoteEditorView viewId="a" theme="light" /><details><summary>共享视图</summary><NoteEditorView viewId="b" theme="dark" /></details>
       </div>
     </NoteDocumentProvider>
   </>

@@ -1,5 +1,5 @@
 import { Button, Drawer } from "@hamster-note/components"
-import "@hamster-note/components/styles.css"
+import { NotesTheme } from "./NotesTheme"
 import {
   useCallback,
   useLayoutEffect,
@@ -94,6 +94,7 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
   const attemptRef = useRef<ExportAttempt | null>(null)
   const mountedRef = useRef(false)
   const triggerRef = useRef<HTMLButtonElement | null>(null)
+  const restoreTriggerFocus = useRef(false)
   const sessionKeyRef = useRef(props.sessionKey)
 
   /** 中止在途写出并清空待确认/进行中/已完成 UI；可选把焦点还给触发按钮。 */
@@ -107,10 +108,7 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
     setPending(null)
     setError(null)
     setNotice(null)
-    if (restoreFocus) {
-      const trigger = triggerRef.current
-      if (trigger?.isConnected) trigger.focus()
-    }
+    restoreTriggerFocus.current = restoreFocus
   }, [])
 
   // layout effect：卸载时同步 abort，早于任何迟到的 promise settle（微任务）。
@@ -131,6 +129,13 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
     sessionKeyRef.current = props.sessionKey
     reset(false)
   }, [props.sessionKey, reset])
+
+  const triggerDisabled = props.disabled === true || exporting || pending !== null
+  useLayoutEffect(() => {
+    if (triggerDisabled || !restoreTriggerFocus.current) return
+    restoreTriggerFocus.current = false
+    triggerRef.current?.focus({ preventScroll: true })
+  })
 
   /** 单飞写出：result 永远是当次已诊断的那份，绝不重新调用 snapshot。 */
   const runExport = useCallback(
@@ -155,10 +160,9 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
         attemptRef.current = null
         setExporting(false)
         if (outcome.ok) {
+          restoreTriggerFocus.current = true
           setPending(null)
           setNotice("导出完成")
-          const trigger = triggerRef.current
-          if (trigger?.isConnected) trigger.focus()
         } else {
           // 错误可观察：Drawer 打开时保留诊断供重试或取消；直接导出路径走行内 alert。
           setError(`导出失败：${describeError(outcome.error)}`)
@@ -215,18 +219,18 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
   const rootClass = ["hn-markdown-export", themeClass, props.className ?? ""].filter(Boolean).join(" ")
 
   return (
-    <div className={rootClass}>
-      <button
-        ref={triggerRef}
-        type="button"
+    <NotesTheme mode={props.theme}><div className={rootClass}>
+      <Button
+        {...{ ref: triggerRef }}
+        size="small"
         className="hn-markdown-export__trigger"
-        disabled={props.disabled === true || exporting || pending !== null}
+        disabled={triggerDisabled}
         aria-haspopup="dialog"
         aria-expanded={pending !== null}
         onClick={handleClick}
       >
         导出 Markdown
-      </button>
+      </Button>
       {/* 常驻 polite live region：导出进展与完成通知；空内容不打扰。 */}
       <span className="hn-markdown-export__status" role="status">
         {exporting && pending === null ? "正在导出…" : (notice ?? "")}
@@ -285,6 +289,6 @@ export function MarkdownExport(props: MarkdownExportProps): ReactElement {
           </div>
         )}
       </Drawer>
-    </div>
+    </div></NotesTheme>
   )
 }

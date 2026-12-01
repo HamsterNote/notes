@@ -2,7 +2,9 @@ import { EditorContent } from "@tiptap/react"
 import { Component, useCallback, useLayoutEffect, useRef, useState, type ReactNode, type SyntheticEvent } from "react"
 import { decodeHnn, encodeHnn, type HnnDocument } from "../hnn/codec"
 import { isSafeHnnUrl } from "../hnn/urlPolicy"
+import { Button, Loading } from "@hamster-note/components"
 import { HnnDataDrawer } from "./HnnDataDrawer"
+import { NotesTheme } from "./NotesTheme"
 import { HostReferenceUI } from "./HostReferenceUI"
 import type { HostReferenceInstaller } from "./hostReferences"
 import { MarkdownExport, type MarkdownExportProps } from "./MarkdownExport"
@@ -212,18 +214,18 @@ export function PictureUploadControls(props: Readonly<{
           <li className="hn-editor-uploads__item" data-status={item.status} key={item.uploadId}>
             <span className="hn-editor-uploads__name">{item.fileName}</span>
             {item.status === "uploading" ? (
-              <span className="hn-editor-uploads__status" role="status">上传中（第 {item.attempt} 次尝试）…</span>
+              <Loading size="small" className="hn-editor-uploads__status" text={`上传中（第 ${item.attempt} 次尝试）…`} />
             ) : (
               <span className="hn-editor-uploads__error" role="alert">
                 上传失败{uploadErrorText(item.error) ? `：${uploadErrorText(item.error)}` : ""}
               </span>
             )}
             {item.status === "failed" && (
-              <button type="button" className="hn-editor-uploads__retry" aria-label={`重试上传 ${item.fileName}`}
-                disabled={props.disabled} onClick={() => installer.retry(item.uploadId)}>重试</button>
+              <Button size="small" aria-label={`重试上传 ${item.fileName}`}
+                disabled={props.disabled} onClick={() => installer.retry(item.uploadId)}>重试</Button>
             )}
-            <button type="button" className="hn-editor-uploads__cancel" aria-label={`取消上传 ${item.fileName}`}
-              onClick={() => installer.cancel(item.uploadId)}>取消</button>
+            <Button variant="ghost" size="small" aria-label={`取消上传 ${item.fileName}`}
+              onClick={() => installer.cancel(item.uploadId)}>取消</Button>
           </li>
         ))}
       </ul>
@@ -429,6 +431,7 @@ function NoteEditorSession(props: NoteEditorProps) {
         guardMagicNavigation(event)
       }}
     >
+      <NotesTheme mode={themeName}>
       <EditorContent editor={mounted?.session.editor ?? null} />
       {uploadEnabled && mounted?.session.pictureUpload && <PictureUploadControls
         installer={mounted.session.pictureUpload}
@@ -477,6 +480,7 @@ function NoteEditorSession(props: NoteEditorProps) {
           )}
         </div>
       )}
+      </NotesTheme>
     </div>
   </>
 }

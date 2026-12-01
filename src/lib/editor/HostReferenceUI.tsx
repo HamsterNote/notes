@@ -9,6 +9,7 @@ import {
   type ReactElement
 } from "react"
 import { createPortal } from "react-dom"
+import { Popover } from "@hamster-note/components/popover"
 import type { Editor } from "@tiptap/core"
 import type { HostReferenceInstaller } from "./hostReferences"
 import {
@@ -199,7 +200,7 @@ export function HostReferenceUI(props: HostReferenceUIProps): ReactElement | nul
 
   return createPortal(
     // 点击候选 preserve 编辑器 caret：阻止 pointer/mouse 默认行为，编辑器不 blur、选区不动。
-    <div
+    <Popover orientation="vertical"
       ref={menuRef}
       className={menuClass}
       role="listbox"
@@ -232,7 +233,7 @@ export function HostReferenceUI(props: HostReferenceUIProps): ReactElement | nul
           </div>
         ))
       )}
-    </div>,
+    </Popover>,
     document.body
   )
 }

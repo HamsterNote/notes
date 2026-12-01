@@ -1,3 +1,4 @@
+import { Button, Icon } from "@hamster-note/components"
 import {
   ToolbarFileMenu,
   ToolbarShell,
@@ -65,16 +66,16 @@ export function ViewToolbar({
   } }
   const controls = (
     <>
-      <button type="button" aria-label="撤销" title="撤销" disabled={locked} onClick={onUndo}>
-        ↶
-      </button>
-      <button type="button" aria-label="重做" title="重做" disabled={locked} onClick={onRedo}>
-        ↷
-      </button>
+      <Button variant="ghost" size="small" aria-label="撤销" title="撤销" disabled={locked} onClick={onUndo}>
+        <Icon name="undo" />
+      </Button>
+      <Button variant="ghost" size="small" aria-label="重做" title="重做" disabled={locked} onClick={onRedo}>
+        <Icon name="redo" />
+      </Button>
       <ToolbarFileMenu {...navigation} {...(layout ? { layout } : {})} />
-      <button type="button" disabled={saveDisabled} onClick={onSave}>
+      <Button variant="ghost" size="small" disabled={saveDisabled} onClick={onSave}>
         保存
-      </button>
+      </Button>
       <span role="status">{status}</span>
     </>
   )

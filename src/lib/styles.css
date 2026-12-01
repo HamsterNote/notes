@@ -1230,36 +1230,6 @@
   display: contents;
 }
 
-.hn-editor-uploads__retry,
-.hn-editor-uploads__cancel {
-  appearance: none;
-  margin: 0;
-  padding: 0.22rem 0.85rem;
-  border: 1px solid var(--hn-border-strong, rgba(15, 23, 42, 0.14));
-  border-radius: 999px;
-  background: transparent;
-  color: var(--hn-text-soft, rgba(51, 65, 85, 0.85));
-  font: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
-  line-height: 1.5;
-  cursor: pointer;
-  white-space: nowrap;
-}
-
-.hn-editor-uploads__retry:hover,
-.hn-editor-uploads__cancel:hover {
-  background: var(--hn-surface-hover, #f1f5f9);
-  color: var(--hn-text, #1e293b);
-}
-
-.hn-editor-uploads__retry:focus-visible,
-.hn-editor-uploads__cancel:focus-visible {
-  outline: none;
-  box-shadow: 0 0 0 2px var(--hn-theme, #3b82f6);
-}
-
-/* 每文件一行的上传进度列表：只在存在上传项时渲染（组件侧条件渲染） */
 .hn-editor-uploads__list {
   flex-basis: 100%;
   display: flex;
@@ -1309,21 +1279,7 @@
 }
 
 /* ===== Phase 6.3 card/drawing 底部 Drawer =====
- * 组件库 Drawer 渲染在 body portal 中，拿不到 .hn-editor 祖先的 token；面板
- * 自带 hn-editor--light/dark 修饰类（见 HnnDataDrawer），这里再把组件库的
- * --hn-color-* 映射到编辑壳调色板（DESIGN.md §15：不引入独立调色板）。 */
-.hn-editor-data-drawer {
-  --hn-color-surface: var(--hn-bg, #ffffff);
-  --hn-color-surface-hover: var(--hn-surface-hover, #f1f5f9);
-  --hn-color-text: var(--hn-text, #1e293b);
-  --hn-color-text-muted: var(--hn-text-muted, rgba(51, 65, 85, 0.65));
-  --hn-color-border: var(--hn-border, rgba(15, 23, 42, 0.08));
-  --hn-color-border-strong: var(--hn-border-strong, rgba(15, 23, 42, 0.14));
-  --hn-color-accent: var(--hn-theme, #3b82f6);
-  --hn-color-accent-hover: var(--hn-theme-text, #1d4ed8);
-  --hn-color-danger: var(--hn-danger, #dc2626);
-}
-
+ * Drawer 随主题上下文把组件库 token 带入 body portal。 */
 .hn-editor-data-drawer .hn-drawer__content {
   display: flex;
   flex-direction: column;
@@ -1342,7 +1298,7 @@
   margin: 0;
   font-size: 0.8rem;
   line-height: 1.5;
-  color: var(--hn-danger, #dc2626);
+  color: var(--hn-color-danger);
   overflow-wrap: anywhere;
 }
 
@@ -1355,7 +1311,7 @@
   margin: 0;
   font-size: 0.82rem;
   line-height: 1.6;
-  color: var(--hn-text-muted, rgba(51, 65, 85, 0.65));
+  color: var(--hn-color-text-muted);
 }
 
 .hn-editor-data-drawer-raw {
@@ -1363,11 +1319,11 @@
   width: 100%;
   resize: vertical;
   padding: 0.6rem 0.75rem;
-  border: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
+  border: 1px solid var(--hn-color-border);
   border-radius: 8px;
-  background: var(--hn-surface, #f8fafc);
-  color: var(--hn-text-soft, rgba(51, 65, 85, 0.85));
-  font-family: var(--hn-code-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  background: var(--hn-color-surface-hover);
+  color: var(--hn-color-text);
+  font-family: var(--hn-font-mono);
   font-size: 0.78rem;
   line-height: 1.6;
 }
@@ -1388,9 +1344,9 @@
   flex-direction: column;
   gap: 0.45rem;
   padding: 0.75rem 0.85rem;
-  border: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
+  border: 1px solid var(--hn-color-border);
   border-radius: 10px;
-  background: var(--hn-surface, #f8fafc);
+  background: var(--hn-color-surface-hover);
 }
 
 .hn-editor-card-item-head {
@@ -1400,32 +1356,24 @@
   gap: 0.4rem;
 }
 
-.hn-editor-card-title {
+.hn-editor-card-item-head .hn-text-field {
   flex: 1;
   min-width: 0;
-  padding: 0.3rem 0.5rem;
-  border: 1px solid transparent;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--hn-text, #1e293b);
-  font: inherit;
-  font-weight: 600;
 }
 
-.hn-editor-card-title:hover {
-  border-color: var(--hn-border, rgba(15, 23, 42, 0.08));
-}
-
-.hn-editor-card-title:focus-visible {
-  outline: 2px solid var(--hn-theme, #3b82f6);
-  outline-offset: 1px;
-  background: var(--hn-bg, #ffffff);
+.hn-editor-card-item-head .hn-text-field__label {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 .hn-editor-card-meta {
   align-self: center;
-  color: var(--hn-text-muted, rgba(51, 65, 85, 0.65));
-  font-family: var(--hn-code-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  color: var(--hn-color-text-muted);
+  font-family: var(--hn-font-mono);
   font-size: 0.72rem;
 }
 
@@ -1434,18 +1382,18 @@
   width: 100%;
   resize: vertical;
   padding: 0.45rem 0.6rem;
-  border: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
+  border: 1px solid var(--hn-color-border);
   border-radius: 8px;
-  background: var(--hn-bg, #ffffff);
-  color: var(--hn-text-soft, rgba(51, 65, 85, 0.85));
+  background: var(--hn-color-surface);
+  color: var(--hn-color-text);
   font: inherit;
   font-size: 0.85rem;
   line-height: 1.6;
 }
 
 .hn-editor-card-content:focus-visible {
-  outline: 2px solid var(--hn-theme, #3b82f6);
-  outline-offset: 1px;
+  outline: none;
+  box-shadow: var(--hn-focus-ring);
   border-color: transparent;
 }
 
@@ -1456,39 +1404,13 @@
   gap: 0.35rem;
 }
 
-.hn-editor-drawing-tool {
-  padding: 0.3rem 0.8rem;
-  border: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
-  border-radius: 999px;
-  background: var(--hn-surface, #f8fafc);
-  color: var(--hn-text-soft, rgba(51, 65, 85, 0.85));
-  font: inherit;
-  font-size: 0.8rem;
-  cursor: pointer;
-}
-
-.hn-editor-drawing-tool:hover {
-  border-color: var(--hn-border-strong, rgba(15, 23, 42, 0.14));
-}
-
-.hn-editor-drawing-tool[aria-pressed="true"] {
-  border-color: var(--hn-theme-border, color-mix(in srgb, var(--hn-theme, #3b82f6) 30%, transparent));
-  background: var(--hn-theme-soft, color-mix(in srgb, var(--hn-theme, #3b82f6) 12%, white));
-  color: var(--hn-theme-text, color-mix(in srgb, var(--hn-theme, #3b82f6) 75%, #1e293b));
-}
-
-.hn-editor-drawing-tool:focus-visible {
-  outline: 2px solid var(--hn-theme, #3b82f6);
-  outline-offset: 2px;
-}
-
 .hn-editor-drawing-canvas {
   flex: 1;
   min-height: 240px;
   overflow: hidden;
-  border: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
+  border: 1px solid var(--hn-color-border);
   border-radius: 10px;
-  background: var(--hn-bg, #ffffff);
+  background: var(--hn-color-surface);
 }
 
 /* ---- 底栏：预算展示 + 操作按钮 ---- */
@@ -1500,17 +1422,17 @@
   gap: 0.5rem 0.75rem;
   margin-top: auto;
   padding-top: 0.5rem;
-  border-top: 1px solid var(--hn-border, rgba(15, 23, 42, 0.08));
+  border-top: 1px solid var(--hn-color-border);
 }
 
 .hn-editor-data-drawer-budget {
-  color: var(--hn-text-muted, rgba(51, 65, 85, 0.65));
-  font-family: var(--hn-code-font, ui-monospace, SFMono-Regular, Menlo, Consolas, monospace);
+  color: var(--hn-color-text-muted);
+  font-family: var(--hn-font-mono);
   font-size: 0.72rem;
 }
 
 .hn-editor-data-drawer-budget--over {
-  color: var(--hn-danger, #dc2626);
+  color: var(--hn-color-danger);
 }
 
 .hn-editor-data-drawer-actions {
@@ -1663,7 +1585,7 @@
   padding: 16px;
   background: rgba(15, 23, 42, 0.48);
 }
-.hn-picture-dialog {
+.hn-block-delete-backdrop .hn-picture-dialog {
   position: relative;
   box-sizing: border-box;
   width: min(420px, calc(100vw - 32px));
@@ -1676,32 +1598,34 @@
   color: var(--hn-text, #1e293b);
   box-shadow: 0 24px 64px rgba(15, 23, 42, 0.28);
 }
-.hn-picture-dialog h2 { margin: 0 32px 16px 0; font-size: 1.15rem; }
-.hn-picture-dialog button {
-  font: inherit;
-  cursor: pointer;
+.hn-block-delete-backdrop .hn-picture-dialog h2 { margin: 0 32px 16px 0; font-size: 1.15rem; }
+.hn-block-delete-backdrop button { font: inherit; cursor: pointer; }
+.hn-block-delete-backdrop button:disabled { cursor: default; opacity: 0.5; }
+.hn-block-delete-backdrop button:focus-visible { outline: 2px solid var(--hn-theme, #3b82f6); outline-offset: 2px; }
+
+.hn-picture-dialog.hn-dialog__panel {
+  box-sizing: border-box;
+  width: min(420px, calc(100vw - 32px));
+  min-width: 0;
 }
-.hn-picture-dialog button:disabled { cursor: default; opacity: 0.5; }
+
+.hn-picture-dialog .hn-dialog__title { padding-right: 36px; }
+
 .hn-picture-dialog__close {
   position: absolute;
   top: 12px;
   right: 12px;
   width: 32px;
-  height: 32px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
-  color: inherit;
-  font-size: 24px !important;
+  padding: 0;
 }
+
 .hn-picture-dialog__dropzone {
   box-sizing: border-box;
   width: 100%;
   min-height: 112px;
   padding: 16px;
-  border: 2px dashed var(--hn-border, #cbd5e1);
-  border-radius: 12px;
-  background: var(--hn-surface-hover, #f8fafc);
+  border: 2px dashed var(--hn-color-border-strong);
+  border-radius: var(--hn-radius-lg);
   color: inherit;
   overflow-wrap: anywhere;
 }
@@ -1712,15 +1636,14 @@
   margin: 16px auto 0;
   object-fit: contain;
 }
-.hn-picture-dialog__error { color: var(--hn-danger, #dc2626); }
+.hn-picture-dialog__error { color: var(--hn-color-danger); }
 .hn-picture-dialog__actions {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
   margin-top: 20px;
 }
-.hn-picture-dialog__actions button,
-.hn-picture-dialog__upload button,
+.hn-block-delete-backdrop .hn-picture-dialog__actions button,
 .hn-editor-picture-retry {
   padding: 8px 14px;
   border: 1px solid var(--hn-border, #cbd5e1);
@@ -1728,12 +1651,6 @@
   background: var(--hn-surface, #ffffff);
   color: inherit;
 }
-.hn-picture-dialog__actions .hn-picture-dialog__confirm {
-  border-color: var(--hn-theme, #3b82f6);
-  background: var(--hn-theme, #3b82f6);
-  color: #ffffff;
-}
-.hn-picture-dialog button:focus-visible,
 .hn-editor-picture-retry:focus-visible {
   outline: 2px solid var(--hn-theme, #3b82f6);
   outline-offset: 2px;
@@ -1746,8 +1663,8 @@
   color: var(--hn-text);
   border-color: var(--hn-text-muted);
 }
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:hover:enabled,
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:active:enabled {
+.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):hover:enabled,
+.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):active:enabled {
   background: var(--hn-surface-hover);
 }
 .hn-editor .hn-view-toolbar .hn-pane-toolbar button[aria-checked="true"],
@@ -1756,10 +1673,10 @@
   background: var(--hn-text);
   color: var(--hn-bg);
 }
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:disabled {
+.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):disabled {
   color: var(--hn-text-muted);
 }
-.hn-editor .hn-view-toolbar .hn-pane-toolbar :is(button, input, select):focus-visible {
+.hn-editor .hn-view-toolbar .hn-pane-toolbar :is(button:not(.hn-button), input, select):focus-visible {
   outline: 2px solid var(--hn-text);
   outline-offset: -2px;
 }

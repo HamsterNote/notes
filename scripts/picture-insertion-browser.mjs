@@ -59,8 +59,19 @@ export async function checkPictureInsertion(page, url, evidenceDir) {
   await page.keyboard.press("ArrowRight")
   await image.focus()
   await page.keyboard.press("Enter")
+  const picker = dialog.getByRole("button", { name: "点击选择或拖入一张图片" })
+  await picker.waitFor()
+  await page.waitForFunction(element => element.ownerDocument.activeElement === element, await picker.elementHandle())
+  await page.evaluate(() => {
+    window.pictureEscapeEvents = 0
+    window.addEventListener("keydown", event => {
+      if (event.key === "Escape") window.pictureEscapeEvents++
+    })
+  })
   await page.keyboard.press("Escape")
-  await page.getByRole("dialog", { name: "插入图像" }).waitFor({ state: "hidden" })
+  await dialog.waitFor({ state: "hidden" })
+  assert.equal(await page.evaluate(() => window.pictureEscapeEvents), 0)
+  console.log("PASS picture dialog Escape: closed without reaching the window bubble listener")
 
   await handle.tap()
   await next.tap()
@@ -76,7 +87,6 @@ export async function checkPictureInsertion(page, url, evidenceDir) {
   dialog = page.getByRole("dialog", { name: "插入图像" })
   await dialog.locator("input[type=file]").setInputFiles({ name: "legacy.png", mimeType: "image/png", buffer: png })
   const confirm = dialog.getByRole("button", { name: "确认插入", exact: true })
-  await page.waitForFunction(() => !document.querySelector("#legacy .hn-picture-dialog__confirm")?.disabled)
   await confirm.click()
   await page.waitForFunction(() => window.legacyPictureSnapshot?.data.content[1]?.attrs.src === "hamster_note_data/images/0123456789abcdef0123456789abcdef.png")
   await legacy.locator(".hn-editor-picture-img").waitFor()

@@ -1,4 +1,6 @@
+import { Button, Icon, Loading } from "@hamster-note/components"
 import "./NoteSaveStatus.css"
+import { NotesTheme } from "./NotesTheme"
 import type { EditorSessionState } from "./types"
 
 /**
@@ -85,31 +87,29 @@ export function NoteSaveStatus(props: NoteSaveStatusProps) {
     .join(" ")
 
   return (
-    <div className={rootClass} data-status={state.status} data-dirty={state.dirty ? "true" : "false"}>
+    <NotesTheme mode={props.theme}><div className={rootClass} data-status={state.status} data-dirty={state.dirty ? "true" : "false"}>
       {/* 状态文案进入 polite live region，屏幕阅读器随保存进展获得通知；按钮在 region 外避免操作控件被整段朗读。 */}
-      <p className="hn-save-status__message" role="status" aria-live="polite">
-        {saving && <span className="hn-save-status__spinner" aria-hidden="true" />}
+      <div className="hn-save-status__message" role="status" aria-live="polite">
+        {saving && <Loading size="small" aria-hidden="true" />}
         {tone === "attention" && (
-          <span className="hn-save-status__glyph" aria-hidden="true">
-            ⚠
-          </span>
+          <Icon name="info" className="hn-save-status__glyph" />
         )}
         <span className="hn-save-status__text">
           {message}
           {detail && <span className="hn-save-status__detail">{detail}</span>}
         </span>
-      </p>
+      </div>
       {showButton && (
-        <button
-          type="button"
+        <Button
+          size="small"
           className="hn-save-status__button"
           disabled={saving || disabled === true}
           aria-busy={saving || undefined}
           onClick={handleSave}
         >
           {buttonLabel}
-        </button>
+        </Button>
       )}
-    </div>
+    </div></NotesTheme>
   )
 }

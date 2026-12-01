@@ -1,6 +1,4 @@
-/* 7.2 宿主引用候选菜单与引用解析状态占位。
- * 视觉语言镜像 styles.css 的 .hn-note-mention-menu / hn-popover-in（DESIGN.md §14）：
- * 自带 keyframes 与 surface 定义，组件自包含、不依赖全局样式表的加载顺序。 */
+/* 编辑器光标锚定的候选列表。表面样式来自 Popover。 */
 
 .hn-reference-menu {
   position: fixed;
@@ -8,12 +6,7 @@
   display: grid;
   width: min(260px, calc(100vw - 24px));
   max-height: min(18rem, calc(100vh - 24px));
-  gap: 0.15rem;
-  padding: 0.3rem;
   overflow-y: auto;
-  border-radius: 10px;
-  background: #1e293b;
-  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
   animation: hn-reference-popover-in 0.12s ease;
 }
 
@@ -35,9 +28,9 @@
   gap: 0.55rem;
   padding: 0.5rem 0.65rem;
   border: 0;
-  border-radius: 7px;
+  border-radius: var(--hn-radius-sm);
   background: transparent;
-  color: #e2e8f0;
+  color: var(--hn-color-text);
   font: inherit;
   text-align: left;
   cursor: pointer;
@@ -47,8 +40,7 @@
 /* 悬停与键盘高亮共用同一 popover 按钮态（DESIGN.md §14） */
 .hn-reference-option:hover,
 .hn-reference-option[aria-selected="true"] {
-  background: rgba(255, 255, 255, 0.14);
-  color: #ffffff;
+  background: var(--hn-color-surface-hover);
 }
 
 .hn-reference-option:focus-visible {
@@ -63,7 +55,7 @@
 /* 状态行（pending/empty/error）：非交互，复用空态视觉，不引入新色板 */
 .hn-reference-empty {
   padding: 0.5rem 0.65rem;
-  color: rgba(226, 232, 240, 0.6);
+  color: var(--hn-color-text-muted);
   font-size: 0.8rem;
   text-align: left;
   cursor: default;

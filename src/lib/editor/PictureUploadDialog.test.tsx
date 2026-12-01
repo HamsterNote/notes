@@ -43,7 +43,7 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-function renderDialog(uploadId?: string) {
+function renderDialog(uploadId?: string, onParentKeyDown?: () => void) {
   const fixture = installerFixture()
   const onConfirm = vi.fn(() => "upload-1")
   const onClose = vi.fn()
@@ -56,12 +56,13 @@ function renderDialog(uploadId?: string) {
     onClose,
     ...(uploadId ? { uploadId } : {})
   }
-  const view = render(<PictureUploadDialog {...props} />)
+  const dialog = <PictureUploadDialog {...props} />
+  const view = render(onParentKeyDown ? <div onKeyDown={onParentKeyDown}>{dialog}</div> : dialog)
   return { ...view, ...fixture, onConfirm, onClose, anchor, props }
 }
 
 async function select(view: ReturnType<typeof renderDialog>, file: File) {
-  const input = view.container.querySelector<HTMLInputElement>("input[type='file']")!
+  const input = view.getByRole("dialog").querySelector<HTMLInputElement>("input[type='file']")!
   fireEvent.change(input, { target: { files: [file] } })
   await waitFor(() => expect((view.getByRole("button", { name: "确认插入" }) as HTMLButtonElement).disabled).toBe(false))
 }
@@ -103,8 +104,8 @@ describe("图像确认模态框", () => {
 
   it("Esc 和关闭按钮取消，遮罩不关闭；Tab 在对话框内循环", () => {
     const view = renderDialog()
-    const backdrop = view.container.querySelector(".hn-picture-dialog-backdrop")!
-    fireEvent.mouseDown(backdrop)
+    const backdrop = view.baseElement.querySelector(".hn-dialog__backdrop")!
+    fireEvent.pointerDown(backdrop)
     fireEvent.click(backdrop)
     expect(view.onClose).not.toHaveBeenCalled()
     const close = view.getByRole("button", { name: "关闭图像对话框" })
@@ -136,5 +137,30 @@ describe("图像确认模态框", () => {
     expect(view.retry).toHaveBeenCalledWith("upload-1")
     view.setItems([])
     await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it("Escape 只关闭图片对话框，父级和 window 收不到冒泡事件", () => {
+    const onParentKeyDown = vi.fn()
+    const onWindowKeyDown = vi.fn()
+    const view = renderDialog(undefined, onParentKeyDown)
+    const cancel = view.getByRole("button", { name: "取消" })
+    window.addEventListener("keydown", onWindowKeyDown)
+    try {
+      cancel.focus()
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      fireEvent(cancel, escape)
+      expect(escape.defaultPrevented).toBe(true)
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      expect(onParentKeyDown).not.toHaveBeenCalled()
+      expect(onWindowKeyDown).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(cancel, { key: "ArrowDown" })
+      expect(onParentKeyDown).toHaveBeenCalledTimes(1)
+      expect(onWindowKeyDown).toHaveBeenCalledTimes(1)
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener("keydown", onWindowKeyDown)
+      view.anchor.remove()
+    }
   })
 })
