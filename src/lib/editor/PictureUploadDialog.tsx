@@ -100,7 +100,20 @@ export function PictureUploadDialog(props: PictureUploadDialogProps) {
 
   const failed = uploadItem?.status === "failed"
   return (
-    <Dialog open title="插入图像" className="hn-picture-dialog" onClose={props.onClose} closeOnBackdrop={false}>
+    <Dialog
+      open
+      title="插入图像"
+      className="hn-picture-dialog"
+      onClose={props.onClose}
+      closeOnBackdrop={false}
+      closeOnEsc={false}
+      onKeyDownCapture={(event) => {
+        if (event.key !== "Escape") return
+        event.preventDefault()
+        event.stopPropagation()
+        props.onClose()
+      }}
+    >
       <Button variant="ghost" size="small" className="hn-picture-dialog__close" aria-label="关闭图像对话框" onClick={props.onClose}>
         <Icon name="close" />
       </Button>

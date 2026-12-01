@@ -43,7 +43,7 @@ beforeEach(() => {
 
 afterEach(() => { cleanup(); vi.clearAllMocks() })
 
-function renderDialog(uploadId?: string) {
+function renderDialog(uploadId?: string, onParentKeyDown?: () => void) {
   const fixture = installerFixture()
   const onConfirm = vi.fn(() => "upload-1")
   const onClose = vi.fn()
@@ -56,7 +56,8 @@ function renderDialog(uploadId?: string) {
     onClose,
     ...(uploadId ? { uploadId } : {})
   }
-  const view = render(<PictureUploadDialog {...props} />)
+  const dialog = <PictureUploadDialog {...props} />
+  const view = render(onParentKeyDown ? <div onKeyDown={onParentKeyDown}>{dialog}</div> : dialog)
   return { ...view, ...fixture, onConfirm, onClose, anchor, props }
 }
 
@@ -136,5 +137,30 @@ describe("图像确认模态框", () => {
     expect(view.retry).toHaveBeenCalledWith("upload-1")
     view.setItems([])
     await waitFor(() => expect(view.onClose).toHaveBeenCalledTimes(1))
+  })
+
+  it("Escape 只关闭图片对话框，父级和 window 收不到冒泡事件", () => {
+    const onParentKeyDown = vi.fn()
+    const onWindowKeyDown = vi.fn()
+    const view = renderDialog(undefined, onParentKeyDown)
+    const cancel = view.getByRole("button", { name: "取消" })
+    window.addEventListener("keydown", onWindowKeyDown)
+    try {
+      cancel.focus()
+      const escape = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })
+      fireEvent(cancel, escape)
+      expect(escape.defaultPrevented).toBe(true)
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+      expect(onParentKeyDown).not.toHaveBeenCalled()
+      expect(onWindowKeyDown).not.toHaveBeenCalled()
+
+      fireEvent.keyDown(cancel, { key: "ArrowDown" })
+      expect(onParentKeyDown).toHaveBeenCalledTimes(1)
+      expect(onWindowKeyDown).toHaveBeenCalledTimes(1)
+      expect(view.onClose).toHaveBeenCalledTimes(1)
+    } finally {
+      window.removeEventListener("keydown", onWindowKeyDown)
+      view.anchor.remove()
+    }
   })
 })
