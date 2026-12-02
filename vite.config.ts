@@ -26,11 +26,7 @@ export default defineConfig({
     },
     sourcemap: true,
     rollupOptions: {
-      external: [
-        "react",
-        "react-dom",
-        "react/jsx-runtime"
-      ],
+      external: [/^react(?:-dom)?(?:\/|$)/],
       output: {
         assetFileNames: "assets/[name]-[hash][extname]"
       }
