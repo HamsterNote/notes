@@ -1,5 +1,6 @@
 import type { ReactNode, Ref } from "react"
 import type { HnnDocument } from "../hnn/codec"
+import type { NoteDrawingOpen } from "./drawingEdit"
 import type { ExternalLinkActivate, HostCandidateProvider, HostReferenceActivate, HostReferenceLookup, HostReferenceResolve, InitialLoadErrorHandler, PictureResolveHandler, PictureUploadHandler } from "./types"
 
 export type DraftKind = "card" | "drawing"
@@ -93,7 +94,8 @@ export type NoteDocumentProviderProps = {
   loadKey: string | number
   initialDocument: unknown
   initialHostSnapshot: HostMetadataSnapshot
-  onSave: OnSave
+  onSave?: OnSave
+  onDrawingOpen?: NoteDrawingOpen
   onChange(document: HnnDocument, identity: ActiveIdentity): void
   controllerRef?: Ref<NoteDocumentController>
   onReferenceCandidates?: HostCandidateProvider

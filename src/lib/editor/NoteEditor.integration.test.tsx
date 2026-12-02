@@ -173,7 +173,7 @@ function renderEditor(overrides: RenderProps = {}) {
 
 function openPictureDialog(container: HTMLElement): HTMLElement {
   fireEvent.click(container.querySelector("[data-drag-handle]")!)
-  fireEvent.click(within(container).getByText("下一行"))
+  fireEvent.click(within(container).getByText("添加"))
   fireEvent.click(within(container).getByText("图像"))
   return within(document.body).getByRole("dialog", { name: "插入图像" })
 }

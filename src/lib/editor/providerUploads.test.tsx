@@ -202,7 +202,7 @@ function mount(upload?: NoteDocumentProviderProps["onPictureUpload"], kind?: "ca
 async function confirmPublicPicture(h: ReturnType<typeof mount>): Promise<void> {
   const pane = h.container.querySelector<HTMLElement>('[data-view-id="a"]')!
   fireEvent.click(pane.querySelector("[data-drag-handle]")!)
-  fireEvent.click(within(pane).getByText("下一行"))
+  fireEvent.click(within(pane).getByText("添加"))
   fireEvent.click(within(pane).getByText("图像"))
   const dialog = within(document.body).getByRole("dialog", { name: "插入图像" })
   fireEvent.change(dialog.querySelector('input[type="file"]')!, { target: { files: [image()] } })
@@ -244,7 +244,7 @@ it.each(["card", "drawing"] as const)("real %s portal cancellation commits the d
   fireEvent.click(a.getByLabelText(kind === "card" ? "编辑卡片" : "编辑画板"))
   await act(async () => { result.resolve({ src: "https://example.com/deferred.png" }); await tick() })
   expect(h.onChange).not.toHaveBeenCalled()
-  fireEvent.click(within(document.body).getByRole("button", { name: "取消" }))
+  fireEvent.click(within(document.body).getByRole("button", { name: kind === "card" ? "取消" : "返回笔记" }))
   await waitFor(() => expect(h.onChange).toHaveBeenCalledTimes(1))
   expect(h.container.querySelectorAll('img[src="https://example.com/deferred.png"]')).toHaveLength(2)
 })

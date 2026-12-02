@@ -265,7 +265,7 @@ describe("演示宿主 — 图片上传", () => {
   async function pickImage(name = "白板.png"): Promise<void> {
     const editor = document.querySelector<HTMLElement>(".demo-note-preview .hn-editor")!
     fireEvent.click(editor.querySelector("[data-drag-handle]")!)
-    fireEvent.click(within(editor).getByText("下一行"))
+    fireEvent.click(within(editor).getByText("添加"))
     fireEvent.click(within(editor).getByText("图像"))
     const dialog = await screen.findByRole("dialog", { name: "插入图像" })
     fireEvent.change(dialog.querySelector("input[type='file']")!, {

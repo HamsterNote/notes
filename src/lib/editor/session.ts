@@ -5,6 +5,8 @@ import { encodeHnn, decodeHnn, type HnnDocument } from "../hnn/codec"
 import { createHnnSessionExtensions } from "../hnn/extensions"
 import { installBlockReorder } from "./blockReorder"
 import { openBlockMenu } from "./blockMenu"
+import { drawingFailure, prepareDrawingEdit, type NoteDrawingResult, type NoteDrawingTarget } from "./drawingEdit"
+import { createHnnNodeId } from "../hnn/nodeId"
 import { installHostReferences, type HostReferenceInstaller } from "./hostReferences"
 import { installHnnClipboardHistoryBoundary } from "./nativeClipboard"
 import { notifyPictureResolverChange } from "./pictureResolution"
@@ -368,6 +370,37 @@ export class EditorSession {
   }
 
   save(): Promise<NoteSaveResult | undefined> {
+    return this.#saveDocument(this.editor.state.doc)
+  }
+
+  async submitDrawing(target: NoteDrawingTarget, data: string, persistent: boolean): Promise<NoteDrawingResult> {
+    if (this.#pending) await this.#pending.promise
+    const candidate = prepareDrawingEdit(this.editor, target, data)
+    if (candidate.kind === "failed") return candidate
+    const state = this.editor.state
+    const transaction = candidate.transaction
+    if (transaction && state.plugins.some(plugin => plugin.spec.filterTransaction?.(transaction, state) === false)) {
+      return drawingFailure("conflict", "绘图提交被拒绝，未保存更改")
+    }
+    const document = candidate.transaction?.doc ?? this.editor.state.doc
+    if (persistent && !this.#baseline.eq(document)) {
+      const saved = await this.#saveDocument(document)
+      if (saved?.kind !== "saved") {
+        return saved?.kind === "conflict"
+          ? drawingFailure("conflict", "笔记版本已更改，请重新加载")
+          : drawingFailure("save", "绘图保存失败，请重试")
+      }
+    }
+    const current = prepareDrawingEdit(this.editor, target, data)
+    if (current.kind === "failed") return current
+    if (current.transaction) {
+      this.editor.view.dispatch(current.transaction)
+      if (!this.editor.state.doc.eq(current.transaction.doc)) return drawingFailure("conflict", "绘图提交被拒绝")
+    }
+    return { kind: persistent ? "saved" : "applied", target: { ...target, data: current.data, revision: createHnnNodeId() } }
+  }
+
+  #saveDocument(document: ProseMirrorNode): Promise<NoteSaveResult | undefined> {
     if (this.#pending) return this.#pending.promise
     if (this.#destroyed) return Promise.resolve(undefined)
     if (!this.#onSave) {
@@ -377,7 +410,6 @@ export class EditorSession {
       return Promise.resolve(undefined)
     }
 
-    const document = this.editor.state.doc
     let snapshot: HnnDocument
     try {
       snapshot = encodeHnn(document)

@@ -2,6 +2,7 @@ import { EditorContent } from "@tiptap/react"
 import { createContext, useContext, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactElement } from "react"
 import { DocumentSession, type DocumentView } from "./documentSession"
 import { HnnDataDrawer } from "./HnnDataDrawer"
+import { NoteDrawingEditor } from "./NoteDrawingEditor"
 import { NotesTheme } from "./NotesTheme"
 import { HostReferenceUI } from "./HostReferenceUI"
 import { PictureUploadControls } from "./NoteEditor"
@@ -121,6 +122,12 @@ export function NoteEditorView({
     </div>
     {record && session && <NotesTheme mode={theme}>
       <HnnDataDrawer editor={record.editor} theme={theme} coordinator={bridge} inputFrozen={state?.inputFrozen ?? false} />
+      <NoteDrawingEditor key={session.identity.sessionId} editor={record.editor} theme={theme}
+        persistent={session.canPersistDrawing} onOpen={session.drawingOpen}
+        frozen={state?.inputFrozen ?? false} change={() => session.updateDraft("editing", true)}
+        canClose={() => session.draftInputAllowed()}
+        submit={(target, data) => session.submitDrawing(viewId, target, data)}
+        begin={() => session.beginDraft(viewId, "drawing")} end={() => session.endDraft()} />
       <ViewToolbar
         files={files}
         currentFileKey={currentFileKey}
@@ -130,7 +137,7 @@ export function NoteEditorView({
         onRequestRemove={onRequestRemove}
         layout={layout}
         locked={locked}
-        saveDisabled={state?.lifecycle !== "ready"}
+        saveDisabled={state?.lifecycle !== "ready" || !session.canPersistDrawing}
         status={state ? ({ clean: "已保存", dirty: "待保存", pending: "保存中", blocked: "暂不能保存", failure: "保存失败" })[state.save] : ""}
         onUndo={() => session.history(viewId, false)}
         onRedo={() => session.history(viewId, true)}

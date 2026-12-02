@@ -25,6 +25,8 @@ export type {
 } from "./editor/documentTypes"
 
 export { NoteEditor, type NoteEditorProps } from "./editor/NoteEditor"
+export { NoteDrawingCanvas } from "./editor/NoteDrawingCanvas"
+export type { NoteDrawingControls, NoteDrawingOpen, NoteDrawingResult, NoteDrawingTarget } from "./editor/drawingEdit"
 export { NoteSaveStatus, type NoteSaveStatusProps } from "./editor/NoteSaveStatus"
 export {
   MarkdownExport,

@@ -1744,7 +1744,13 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     expect(view.container.querySelector(".hn-editor-data-meta")!.textContent).toBe("数据无效")
   })
 
-  it("drawing Drawer：DrawingSurface 草稿零事务，完成单事务 canonical 持久化，undo/redo/保存重载", async () => {
+  const openDrawing = (preview: HTMLElement): HTMLElement => {
+    fireEvent.click(preview)
+    expect(document.querySelector(".hn-editor-data-drawer--drawing")).toBeNull()
+    return within(document.body).getByRole("dialog", { name: "全屏绘图" })
+  }
+
+  it("全屏绘图草稿零事务，保存单事务，支持撤销、重做与重载", async () => {
     drawingStub.nextValue = oneStrokeValue
     const changes: HnnDocument[] = []
     const saved: HnnDocument[] = []
@@ -1762,16 +1768,16 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     const preview = block.querySelector<HTMLButtonElement>(".hn-editor-data-preview")!
     expect(preview.getAttribute("aria-label")).toBe("编辑画板")
     expect(preview.textContent).toContain("画板")
-    expect(block.querySelector(".hn-editor-data-meta")!.textContent).toBe("0 条笔画")
+    expect(block.querySelector(".hn-editor-data-meta")!.textContent).toBe("空白绘图")
 
-    const panel = openDrawer(preview)
+    const panel = openDrawing(preview)
     expect(within(panel).getByRole("toolbar", { name: "画板工具" })).not.toBeNull()
     // 画布绘制只更新 React 草稿：零 PM 事务
     fireEvent.click(within(panel).getByTestId("drawing-surface-stub"))
     expect(changes).toHaveLength(0)
 
-    fireEvent.click(within(panel).getByText("完成"))
-    await expectDrawerClosed()
+    fireEvent.click(within(panel).getByText("保存绘图"))
+    await waitFor(() => expect(panel.isConnected).toBe(false))
     expect(changes).toHaveLength(1)
     const data = snapshotBlocks(changes)[0]!.attrs?.["data"] as string
     const parsed = JSON.parse(data) as { schemaVersion: number; strokes: Array<{ id: string }> }
@@ -1784,15 +1790,14 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     session.editor.commands.redo()
     expect(session.editor.state.doc.nodeAt(pos)!.attrs["data"]).toBe(data)
 
-    await session.save()
     expect(saved).toHaveLength(1)
     // 保存重载：DrawingSurface 收到的受控 value 含持久化的笔画
     const view2 = render(<NoteEditor documentId="DR" loadKey="dr2" initialDocument={saved[0] as never} />)
-    openDrawer(view2.container.querySelector<HTMLButtonElement>(".hn-editor-data-preview")!)
+    openDrawing(view2.container.querySelector<HTMLButtonElement>(".hn-editor-data-preview")!)
     expect((drawingStub.lastValue as { strokes: Array<{ id: string }> }).strokes[0]!.id).toBe("s1")
   })
 
-  it("drawing Drawer：超限草稿不提交保持开启，非法旧 data 只读保护", async () => {
+  it("全屏绘图超限时保留草稿，非法旧数据保留原样", () => {
     // 129 条笔画 > MAX_STROKES(128)：prepare 拒绝
     drawingStub.nextValue = {
       strokes: Array.from({ length: 129 }, (_, index) => ({ id: `s${index}`, tool: "pen", points: [{ x: 0, y: 0 }] }))
@@ -1807,16 +1812,15 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
       />
     )
     const preview = view.container.querySelector<HTMLButtonElement>(".hn-editor-data-preview")!
-    const panel = openDrawer(preview)
+    const panel = openDrawing(preview)
     fireEvent.click(within(panel).getByTestId("drawing-surface-stub"))
-    fireEvent.click(within(panel).getByText("完成"))
+    fireEvent.click(within(panel).getByText("应用绘图"))
     expect(changes).toHaveLength(0)
-    const alert = panel.querySelector(".hn-editor-data-drawer-error")!
+    const alert = within(panel).getByRole("alert")
     expect(alert.getAttribute("role")).toBe("alert")
     expect(alert.textContent).toContain("strokes")
-    expect(document.querySelector(".hn-drawer__panel")).not.toBeNull()
-    fireEvent.click(within(panel).getByText("取消"))
-    await expectDrawerClosed()
+    fireEvent.click(within(panel).getByText("返回笔记"))
+    expect(panel.isConnected).toBe(false)
 
     // 非法旧 data：只读展示 + 取消保留，attr 原样不动
     const changes2: HnnDocument[] = []
@@ -1830,12 +1834,10 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     )
     const session2 = createdSessions.at(-1)!
     const preview2 = view2.container.querySelector<HTMLButtonElement>(".hn-editor-data-preview")!
-    expect(view2.container.querySelector(".hn-editor-data-meta")!.textContent).toBe("数据无效")
-    const panel2 = openDrawer(preview2)
-    expect((within(panel2).getByLabelText<HTMLTextAreaElement>("原始数据（只读）")).value).toBe("{\"strokes\":{}}")
-    expect(within(panel2).queryByText("完成")).toBeNull()
-    fireEvent.click(within(panel2).getByText("取消"))
-    await expectDrawerClosed()
+    expect(view2.container.querySelector(".hn-editor-data-meta")!.textContent).toBe("绘图数据无效")
+    fireEvent.click(preview2)
+    expect(within(view2.container).getByRole("alert").textContent).toContain("strokes")
+    expect(document.querySelector(".hn-editor-drawing-dialog")).toBeNull()
     expect(changes2).toHaveLength(0)
     const pos = posOfFirst(session2.editor, "drawing")
     expect(session2.editor.state.doc.nodeAt(pos)!.attrs["data"]).toBe("{\"strokes\":{}}")
@@ -1961,12 +1963,13 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
         onChange={(snapshot) => drawingChanges.push(snapshot)}
       />
     )
-    const drawingPanel = openDrawer(drawingView.container.querySelector<HTMLElement>(".hn-editor-data-preview")!)
+    const drawingPanel = openDrawing(drawingView.container.querySelector<HTMLElement>(".hn-editor-data-preview")!)
     expect(drawingPanel.textContent).not.toContain("已有数据无效")
-    expect(within(drawingPanel).queryByText("完成")).not.toBeNull()
+    expect(within(drawingPanel).queryByText("应用绘图")).not.toBeNull()
     drawingStub.nextValue = oneStrokeValue
     fireEvent.click(within(drawingPanel).getByTestId("drawing-surface-stub"))
-    fireEvent.click(within(drawingPanel).getByText("完成"))
+    fireEvent.click(within(drawingPanel).getByText("应用绘图"))
+    await waitFor(() => expect(drawingPanel.isConnected).toBe(false))
     expect(drawingChanges).toHaveLength(1)
     await expectDrawerClosed()
     const session = createdSessions.at(-1)!

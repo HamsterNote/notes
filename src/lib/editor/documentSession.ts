@@ -17,6 +17,7 @@ import { installPictureUpload, type PictureUploadInstaller } from "./pictureUplo
 import { isManagedHnnPicturePath } from "../hnn/urlPolicy"
 import { notifyPictureResolverChange } from "./pictureResolution"
 import type { HnnDrawerSession } from "./HnnDataDrawer"
+import { drawingFailure, prepareDrawingEdit, type NoteDrawingResult, type NoteDrawingTarget } from "./drawingEdit"
 import type {
   ActiveIdentity, DetachViewResult, FreezeOutcome, HostMetadataSnapshot,
   NoteDocumentController, NoteDocumentProviderProps, NotePublicState,
@@ -77,6 +78,7 @@ export class DocumentSession {
   private pending: SavePending | undefined
   private failure: Extract<SaveTerminal, { kind: "failure" }> | undefined
   private writeAbort: AbortController | undefined
+  private drawingWrite = false
   private timer: ReturnType<typeof setTimeout> | undefined
   private freezeQueue: Promise<unknown> = Promise.resolve()
   private pendingAcquires = 0
@@ -149,6 +151,8 @@ export class DocumentSession {
     }
   }
   private get sessionId(): string | null { return this.lifecycle === "ready" ? this.identity.sessionId : null }
+  get drawingOpen() { return this.options.onDrawingOpen }
+  get canPersistDrawing(): boolean { return this.options.onSave !== undefined }
   private invalidateReferences(expected: string, scope: ReferenceInvalidationScope): ReferenceInvalidationResult {
     const sessionId = this.sessionId
     if (this.lifecycle === "disposed") return { sessionId: null, kind: "abort", reason: "disposed" }
@@ -173,7 +177,7 @@ export class DocumentSession {
     return {
       lifecycle: this.lifecycle, identity: this.sessionId ? { ...this.identity } : null,
       encoding: this.encodingError === undefined ? "valid" : "error", dirty: { body, host },
-      save: blocked ? "blocked" : this.pending ? "pending" : this.failure ? "failure" : body || host ? "dirty" : "clean",
+      save: this.drawingWrite ? "pending" : blocked ? "blocked" : this.pending ? "pending" : this.failure ? "failure" : body || host ? "dirty" : "clean",
       inputFrozen: this.frozen, undoPolicy: "shared", draft: { ...this.draft },
       views: [...this.views.keys()].map((viewId) => ({
         viewId, owner: this.draft.phase !== "none" && this.draft.ownerViewId === viewId,
@@ -190,7 +194,7 @@ export class DocumentSession {
   canReplace(): boolean {
     const state = this.getState()
     return this.lifecycle !== "disposed" && !state.dirty.body && !state.dirty.host
-      && this.draft.phase === "none" && !this.pictureDialog && !this.pending && !this.pendingAcquires && !this.freezing && !this.frozen && !this.hasUploads()
+      && this.draft.phase === "none" && !this.pictureDialog && !this.pending && !this.drawingWrite && !this.pendingAcquires && !this.freezing && !this.frozen && !this.hasUploads()
   }
   resourceUsage(): { views: number; requests: number; activeLeases: number; undoEvents: number; redoEvents: number; sessionMappingEntries: number } {
     return {
@@ -207,6 +211,7 @@ export class DocumentSession {
     if (this.lifecycle !== "ready") return { sessionId, kind: "noop", reason: "not-ready" }
     if (expected !== sessionId) return { sessionId, kind: "noop", reason: "stale" }
     if (!this.views.has(viewId)) return { sessionId, kind: "noop", reason: "unknown-view" }
+    if (this.drawingWrite) return { sessionId, kind: "blocked", reason: "draft-owner" }
     if (this.draft.phase !== "none" && this.draft.ownerViewId === viewId) return { sessionId, kind: "blocked", reason: "draft-owner" }
     if (this.pictureDialog?.viewId === viewId) return { sessionId, kind: "blocked", reason: "draft-owner" }
     return { sessionId, kind: "allowed" }
@@ -393,7 +398,7 @@ export class DocumentSession {
     this.notify()
   }
   private canInput(): boolean {
-    return this.lifecycle === "ready" && !this.frozen && (this.draft.phase === "none" || this.completingDraft)
+    return this.lifecycle === "ready" && !this.frozen && ((!this.drawingWrite && this.draft.phase === "none") || this.completingDraft)
   }
   dispatch(viewId: string, transaction: Transaction): boolean {
     const record = this.views.get(viewId)
@@ -541,14 +546,14 @@ export class DocumentSession {
   }
   private schedule(): void {
     clearTimeout(this.timer)
-    if (this.failure || this.lifecycle !== "ready") return
+    if (!this.options.onSave || this.drawingWrite || this.failure || this.lifecycle !== "ready") return
     this.timer = setTimeout(() => this.requestSave("autosave", this.identity.sessionId), 600)
   }
   private updateHost(snapshot: HostMetadataSnapshot, expected: string): UpdateHostSnapshotResult {
     const sessionId = this.sessionId
     if (this.lifecycle !== "ready") return { sessionId, kind: "blocked", reason: "not-ready" }
     if (expected !== sessionId) return { sessionId, kind: "noop", reason: "stale" }
-    if (this.frozen || this.freezing) return { sessionId, kind: "blocked", reason: "input-frozen" }
+    if (this.frozen || this.freezing || this.drawingWrite) return { sessionId, kind: "blocked", reason: "input-frozen" }
     let copy: HostMetadataSnapshot
     try { copy = copyHost(snapshot) } catch { return { sessionId, kind: "failure", reason: "invalid-snapshot" } }
     if (copy.changeId === this.host.changeId && sameHost(copy, this.host)) return { sessionId, kind: "noop", reason: "unchanged" }
@@ -569,6 +574,7 @@ export class DocumentSession {
     if (this.lifecycle === "disposed") return { kind: "abort", sessionId: null, cause: this.abortCause }
     if (this.lifecycle !== "ready") return { kind: "noop", sessionId: null, cause: "not-ready" }
     if (expected !== this.sessionId) return { kind: "noop", sessionId: this.sessionId, cause: "stale" }
+    if (this.drawingWrite || !this.options.onSave) return { kind: "blocked", sessionId: this.sessionId, cause: "draft-open" }
     clearTimeout(this.timer)
     const blocked = this.preflight()
     if (blocked) return blocked
@@ -610,9 +616,8 @@ export class DocumentSession {
       this.writeAbort = abort
       try {
         const cancelled = new Promise<"abort">((resolve) => abort.signal.addEventListener("abort", () => resolve("abort"), { once: true }))
-        const written = Promise.resolve(this.options.onSave({ document: encodeHnn(capturedDoc), hostSnapshot: copyHost(capturedHost) }, {
-          identity: { ...this.identity }, operationId, reason, signal: abort.signal
-        })).then(() => "written" as const)
+        const written = this.writeSnapshot(encodeHnn(capturedDoc), capturedHost, reason, operationId, abort.signal)
+          .then(() => "written" as const)
         if (await Promise.race([written, cancelled]) === "abort" || this.lifecycle !== "ready") {
           return { kind: "abort", sessionId: null, cause: this.abortCause }
         }
@@ -626,12 +631,69 @@ export class DocumentSession {
       } finally { this.writeAbort = undefined }
     }
   }
+  private async writeSnapshot(document: ReturnType<typeof encodeHnn>, host: HostMetadataSnapshot, reason: SaveReason, operationId: string, signal: AbortSignal): Promise<void> {
+    const save = this.options.onSave
+    if (!save) throw new Error("宿主未提供保存能力")
+    await save({ document, hostSnapshot: copyHost(host) }, {
+      identity: { ...this.identity }, operationId, reason, signal
+    })
+  }
+  async submitDrawing(viewId: string, target: NoteDrawingTarget, data: string): Promise<NoteDrawingResult> {
+    const record = this.views.get(viewId)
+    if (!record || this.lifecycle !== "ready") return drawingFailure("missing", "笔记会话已关闭")
+    const ownsDraft = this.draft.phase !== "none" && this.draft.kind === "drawing" && this.draft.ownerViewId === viewId
+    if (this.drawingWrite || this.frozen || this.freezing || this.pictureDialog || (!ownsDraft && this.draft.phase !== "none")) {
+      return drawingFailure("busy", "笔记正在处理其他编辑，请重试")
+    }
+    this.drawingWrite = true
+    clearTimeout(this.timer)
+    this.refreshEditable()
+    const abort = new AbortController()
+    try {
+      if (this.pending) await this.pending.completion
+      if (this.getState().lifecycle !== "ready" || this.views.get(viewId) !== record) {
+        return drawingFailure("missing", "笔记会话已关闭")
+      }
+      const candidate = prepareDrawingEdit(record.editor, target, data)
+      if (candidate.kind === "failed") return candidate
+      const transaction = candidate.transaction
+      const state = record.editor.state
+      if (transaction && !this.commitDraft(() => state.plugins.every(plugin => plugin.spec.filterTransaction?.(transaction, state) !== false))) {
+        return drawingFailure("conflict", "绘图提交被拒绝，未保存更改")
+      }
+      const persistent = this.options.onSave !== undefined
+      const capturedHost = copyHost(this.host)
+      if (persistent && (candidate.transaction || this.getState().dirty.body || this.getState().dirty.host)) {
+        this.writeAbort = abort
+        await this.writeSnapshot(candidate.document, capturedHost, "editor-button", createSessionUuid(), abort.signal)
+        if (abort.signal.aborted || this.views.get(viewId) !== record) return drawingFailure("missing", "笔记会话已关闭")
+        this.baseline = candidate.transaction?.doc ?? this.authority!.doc
+        this.hostBaseline = capturedHost
+        this.failure = undefined
+        this.error = undefined
+      }
+      if (transaction && !this.commitDraft(() => this.dispatch(viewId, transaction))) {
+        return drawingFailure("conflict", "绘图提交被拒绝，请重新打开")
+      }
+      return { kind: persistent ? "saved" : "applied", target: { ...target, data: candidate.data, revision: createSessionUuid() } }
+    } catch (error) {
+      return drawingFailure("save", error instanceof Error ? error.message : "绘图保存失败，请重试")
+    } finally {
+      if (this.writeAbort === abort) this.writeAbort = undefined
+      this.drawingWrite = false
+      this.refreshEditable()
+      this.flushUploads()
+      const { dirty } = this.getState()
+      if (dirty.body || dirty.host) this.schedule()
+    }
+  }
   private async freeze(frozen: boolean, expected: string, requestId: string, leaseId?: string): Promise<FreezeOutcome> {
     const identity = this.sessionId ? { ...this.identity } : null
     const result = { identity, requestId }
     if (this.lifecycle === "disposed") return { identity: null, requestId, kind: "abort", reason: "disposed" }
     if (this.lifecycle !== "ready") return { ...result, kind: "noop", reason: "not-ready" }
     if (expected !== this.sessionId) return { ...result, kind: "noop", reason: "stale" }
+    if (frozen && this.drawingWrite) return { ...result, kind: "failure", reason: "pending-edit", error: new Error("绘图正在保存") }
     if (typeof requestId !== "string" || !requestId.trim() || requestId.length > 128) return {
       ...result, kind: "failure", reason: "invalid-request", error: new TypeError("Invalid requestId")
     }

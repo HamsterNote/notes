@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
-import { act, cleanup, fireEvent, render, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vitest"
 import { Plugin, PluginKey, TextSelection } from "@tiptap/pm/state"
 import { DocumentSession } from "./documentSession"
 import { HnnDataDrawer } from "./HnnDataDrawer"
+import { NoteDrawingEditor } from "./NoteDrawingEditor"
 import { enterList, LIST_TYPES } from "./listCommands"
 import { decodeHnn, type HnnDocument } from "../hnn/codec"
 import { normalizeInitialHnnContent } from "../hnn/nodeId"
@@ -40,7 +41,11 @@ function mount(kind: "card" | "drawing", listType = "taskList") {
   sessions.push(session)
   const a = session.attachView("a"), b = session.attachView("b")
   document.body.append(a.editor.view.dom, b.editor.view.dom)
-  render(<HnnDataDrawer editor={a.editor} theme="light" coordinator={{
+  render(kind === "drawing" ? <NoteDrawingEditor editor={a.editor} theme="light" persistent
+    submit={(target, data) => session.submitDrawing("a", target, data)}
+    begin={() => session.beginDraft("a", "drawing")} end={() => session.endDraft()}
+    change={() => session.updateDraft("editing", true)} />
+    : <HnnDataDrawer editor={a.editor} theme="light" coordinator={{
     read: () => session.readDraft("a"), write: value => session.writeDraft("a", value),
     open: value => session.beginDraft("a", value), canInput: () => session.draftInputAllowed(),
     change: () => session.updateDraft("editing", true), validating: () => session.updateDraft("validating", false),
@@ -68,10 +73,12 @@ it.each(LIST_TYPES.flatMap(({ type }) => (["card", "drawing"] as const).map(kind
     a.editor.view.dispatch(a.editor.state.tr.insertText("blocked", 3))
     expect(a.editor.state.doc.eq(before)).toBe(true)
     expect(h.onChange).not.toHaveBeenCalled()
-    fireEvent.click(within(dialog).getByText("完成"))
+    fireEvent.click(within(dialog).getByText(kind === "card" ? "完成" : "保存绘图"))
+    await waitFor(() => {
+      expect(session.getState().draft.phase).toBe("none")
+      expect(within(document.body).queryByRole("dialog")).toBeNull()
+    })
     expect(h.onChange).toHaveBeenCalledTimes(1)
-    expect(session.getState().draft.phase).toBe("none")
-    expect(within(document.body).queryByRole("dialog")).toBeNull()
     const after = a.editor.state.doc
     expect(after.lastChild!.attrs["data"]).not.toBe(h.empty)
     expect(after.firstChild!.eq(list)).toBe(true)
@@ -85,7 +92,7 @@ it.each(LIST_TYPES.flatMap(({ type }) => (["card", "drawing"] as const).map(kind
     expect(b.editor.state.doc.eq(after)).toBe(true)
     await act(async () => {
       const save = session.controller.requestSave({ expectedSessionId: session.identity.sessionId, reason: "host-save" })
-      expect(save.kind).toBe("pending")
+      expect(save.kind).toBe(kind === "card" ? "pending" : "clean")
       if (save.kind === "pending") expect((await save.completion).kind).toBe("saved")
     })
     expect(h.onSave).toHaveBeenCalledTimes(1)
@@ -96,22 +103,25 @@ it.each(LIST_TYPES.flatMap(({ type }) => (["card", "drawing"] as const).map(kind
   }
 )
 
-it.each(["card", "drawing"] as const)("%s rejected transaction reports failure and retains the drawer draft for retry", kind => {
+it.each(["card", "drawing"] as const)("%s rejected transaction reports failure and retains the draft for retry", async kind => {
   const h = mount(kind), { session, a, b } = h
   const before = a.editor.state.doc
   const key = new PluginKey("reject-draft")
   a.editor.registerPlugin(new Plugin({ key, filterTransaction: tr => !tr.docChanged }))
   const dialog = h.openAndEdit()
-  fireEvent.click(within(dialog).getByText("完成"))
+  fireEvent.click(within(dialog).getByText(kind === "card" ? "完成" : "保存绘图"))
+  await waitFor(() => expect(within(dialog).getByRole("alert").textContent).toContain("未保存更改"))
   expect(within(document.body).getByRole("dialog")).toBe(dialog)
   expect(within(dialog).getByRole("alert").textContent).toContain("未保存更改")
-  expect(session.getState().draft).toMatchObject({ phase: "invalid", changed: true })
+  expect(session.getState().draft).toMatchObject({ phase: kind === "card" ? "invalid" : "editing", changed: true })
   expect(a.editor.state.doc.eq(before)).toBe(true)
   expect(b.editor.state.doc.eq(before)).toBe(true)
   expect(session.resourceUsage().undoEvents).toBe(0)
   expect(h.onChange).not.toHaveBeenCalled()
+  expect(h.onSave).not.toHaveBeenCalled()
   a.editor.unregisterPlugin(key)
-  fireEvent.click(within(dialog).getByText("完成"))
+  fireEvent.click(within(dialog).getByText(kind === "card" ? "完成" : "保存绘图"))
+  await waitFor(() => expect(session.getState().draft.phase).toBe("none"))
   expect(h.onChange).toHaveBeenCalledTimes(1)
   expect(a.editor.state.doc.lastChild!.attrs["data"]).not.toBe(h.empty)
   expect(b.editor.state.doc.eq(a.editor.state.doc)).toBe(true)

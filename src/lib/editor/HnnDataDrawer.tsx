@@ -1,10 +1,5 @@
 import { Button, Drawer, TextField } from "@hamster-note/components"
 import {
-  DrawingSurface,
-  type DrawingTool,
-  type DrawingValue
-} from "@hamster-note/painting"
-import {
   useCallback,
   useEffect,
   useMemo,
@@ -22,10 +17,6 @@ import {
 } from "../hnn/cardPayload"
 import { encodeHnn } from "../hnn/codec"
 import {
-  parseDrawingPayload,
-  prepareDrawingPayloadCandidate
-} from "../hnn/drawingPayload"
-import {
   registerHnnDataEditor,
   type HnnDataEditRequest
 } from "../hnn/extensions"
@@ -39,7 +30,7 @@ type HnnDataDrawerProps = Readonly<{
   coordinator?: {
     read(): HnnDrawerSession | null
     write(session: HnnDrawerSession | null): void
-    open(kind: "card" | "drawing"): boolean
+    open(kind: "card"): boolean
     canInput(): boolean
     change(): void
     validating(): void
@@ -57,8 +48,6 @@ type HnnDataDrawerProps = Readonly<{
 type DraftState =
   | { readonly kind: "card"; readonly readOnly: true; readonly raw: string; readonly reason: string }
   | { readonly kind: "card"; readonly readOnly: false; readonly cards: CardDraft[] }
-  | { readonly kind: "drawing"; readonly readOnly: true; readonly raw: string; readonly reason: string }
-  | { readonly kind: "drawing"; readonly readOnly: false; readonly value: DrawingValue }
 
 export type HnnDrawerSession = { request: HnnDataEditRequest; draft: DraftState }
 
@@ -106,25 +95,12 @@ function nextCardId(cards: readonly CardDraft[]): string {
   return id
 }
 
-const DRAWER_LABELS = {
-  card: { title: "卡片", description: "编辑卡片标题与内容；完成后一次保存，取消不保留修改" },
-  drawing: { title: "画板", description: "在画布上绘制；完成后一次保存，取消不保留修改" }
-} as const
-
-const DRAWING_TOOLS: readonly { readonly tool: DrawingTool; readonly label: string }[] = [
-  { tool: "pen", label: "画笔" },
-  { tool: "line", label: "直线" },
-  { tool: "rect", label: "矩形" },
-  { tool: "ellipse", label: "椭圆" },
-  { tool: "eraser", label: "橡皮" }
-]
-
 type DrawerStyle = CSSProperties & { readonly "--hn-drawer-size": string }
 
 /** 组件库 Drawer 用 --hn-drawer-size 控制 bottom 高度：60vh 随视口变化（DESIGN.md §15）。 */
 const DRAWER_STYLE: DrawerStyle = { "--hn-drawer-size": "60vh" }
 
-/** 内部组件：card/drawing 块的底部 Drawer 数据编辑器（Phase 6.3）。
+/** 内部组件：卡片块的底部数据编辑器。
  *
  * 会话绑定（Gate 6.3 安全约束）：宿主以 `key = mounted sessionKey` 挂载本组件，
  * editor 取自同一原子挂载态。会话切换/卸载时 React 整体 remount——portal 随卸载
@@ -144,33 +120,20 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
   }, [coordinator])
   const [open, setOpen] = useState(() => coordinator?.read() !== null && coordinator !== undefined)
   const [error, setError] = useState<string | null>(null)
-  const [tool, setTool] = useState<DrawingTool>("pen")
 
   const openEditor = useCallback((request: HnnDataEditRequest) => {
     if (coordinator && !coordinator.open(request.kind)) return
     setError(null)
-    setTool("pen")
     // 先聚焦触发入口：组件库 modal 钩子在打开瞬间记录 document.activeElement，
     // 关闭时还原到它（close() 里的 anchor.focus() 是同步兜底）。
     request.anchor.focus()
-    if (request.kind === "card") {
-      const parsed = parseCardPayload(request.data)
-      setSession({
-        request,
-        draft: parsed.ok
-          ? { kind: "card", readOnly: false, cards: parsed.value.cards.map(toCardDraft) }
-          // 非法既有 payload：只读展示原始 data，绝不自动替换为空卡片。
-          : { kind: "card", readOnly: true, raw: request.data, reason: parsed.error.message }
-      })
-    } else {
-      const parsed = parseDrawingPayload(request.data)
-      setSession({
-        request,
-        draft: parsed.ok
-          ? { kind: "drawing", readOnly: false, value: parsed.value }
-          : { kind: "drawing", readOnly: true, raw: request.data, reason: parsed.error.message }
-      })
-    }
+    const parsed = parseCardPayload(request.data)
+    setSession({
+      request,
+      draft: parsed.ok
+        ? { kind: "card", readOnly: false, cards: parsed.value.cards.map(toCardDraft) }
+        : { kind: "card", readOnly: true, raw: request.data, reason: parsed.error.message }
+    })
     setOpen(true)
   }, [coordinator, setSession])
 
@@ -207,9 +170,7 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
     if (coordinator && !coordinator.canInput()) return
     coordinator?.validating()
     const { request, draft } = session
-    const candidate = draft.kind === "card"
-      ? prepareCardPayloadCandidate({ schemaVersion: HNN_CARD_PAYLOAD_VERSION, cards: draft.cards })
-      : prepareDrawingPayloadCandidate(draft.value)
+    const candidate = prepareCardPayloadCandidate({ schemaVersion: HNN_CARD_PAYLOAD_VERSION, cards: draft.cards })
     if (!candidate.result.ok) {
       coordinator?.invalid()
       setError(`${candidate.result.error.path}：${candidate.result.error.message}`)
@@ -277,28 +238,14 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
     })
   }, [coordinator, setSession])
 
-  const setDrawingValue = useCallback((value: DrawingValue) => {
-    if (coordinator && !coordinator.canInput()) return
-    coordinator?.change()
-    setSession((current) =>
-      current?.draft.kind === "drawing" && !current.draft.readOnly
-        ? { ...current, draft: { ...current.draft, value } }
-        : current
-    )
-  }, [coordinator, setSession])
-
   // 草稿序列化后的双重预算（原始/JSON attr 字节），只做展示；提交前 prepare 才是权威检查。
   const budget = useMemo(() => {
     const draft = session?.draft
     if (!draft || draft.readOnly) return null
-    const serialized = draft.kind === "card"
-      ? JSON.stringify({ schemaVersion: HNN_CARD_PAYLOAD_VERSION, cards: draft.cards })
-      : JSON.stringify(draft.value)
+    const serialized = JSON.stringify({ schemaVersion: HNN_CARD_PAYLOAD_VERSION, cards: draft.cards })
     return getPersistedStringBudget(serialized)
   }, [session])
 
-  const kind = session?.request.kind ?? "card"
-  const labels = DRAWER_LABELS[kind]
   const draft = session?.draft
 
   return (
@@ -306,9 +253,9 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
       open={open}
       onClose={close}
       placement="bottom"
-      title={labels.title}
-      description={labels.description}
-      className={`hn-editor--${theme} hn-editor-data-drawer hn-editor-data-drawer--${kind}`}
+      title="卡片"
+      description="编辑卡片标题与内容；完成后一次保存，取消不保留修改"
+      className={`hn-editor--${theme} hn-editor-data-drawer hn-editor-data-drawer--card`}
       style={DRAWER_STYLE}
     >
       {draft && (
@@ -331,7 +278,7 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
                 aria-label="原始数据（只读）"
               />
             </>
-          ) : draft.kind === "card" ? (
+          ) : (
             <>
               <ul className="hn-editor-card-list">
                 {draft.cards.map((card) => (
@@ -365,25 +312,6 @@ export function HnnDataDrawer({ editor, theme, coordinator, inputFrozen = false 
               <Button variant="secondary" size="small" onClick={addCard}>
                 添加卡片
               </Button>
-            </>
-          ) : (
-            <>
-              <div className="hn-editor-drawing-toolbar" role="toolbar" aria-label="画板工具">
-                {DRAWING_TOOLS.map((item) => (
-                  <Button
-                    key={item.tool}
-                    size="small"
-                    variant={tool === item.tool ? "primary" : "secondary"}
-                    aria-pressed={tool === item.tool}
-                    onClick={() => setTool(item.tool)}
-                  >
-                    {item.label}
-                  </Button>
-                ))}
-              </div>
-              <div className="hn-editor-drawing-canvas">
-                <DrawingSurface tool={tool} value={draft.value} onChange={setDrawingValue} />
-              </div>
             </>
           )}
 

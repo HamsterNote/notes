@@ -94,8 +94,8 @@ function item(label: string): HTMLButtonElement {
   if (label.startsWith("转换为") && label !== "转换为" && !items().some(button => button.textContent === label)) {
     items().find(button => button.textContent === "转换为")!.click()
   }
-  if (["表格", "公式", "图像"].includes(label) && !items().some(button => button.textContent === label)) {
-    items().find(button => button.textContent === "下一行")!.click()
+  if (["表格", "公式", "图像", "绘图"].includes(label) && !items().some(button => button.textContent === label)) {
+    items().find(button => button.textContent === "添加")!.click()
   }
   const found = items().find((button) => button.textContent === label)
   expect(found, `菜单条目：${label}`).toBeDefined()

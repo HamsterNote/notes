@@ -134,10 +134,16 @@ export function installInteractionToolbar(
         button.setAttribute("aria-description", item.disabledReason)
       }
       if (pressed !== undefined) button.setAttribute("aria-pressed", String(pressed))
+      let confirmed = false
       // Mouse interaction must not collapse the native selection or close the soft keyboard.
       button.addEventListener("mousedown", event => event.preventDefault())
       button.addEventListener("click", () => {
         if (!valid() || button.disabled) { suppress(); return }
+        if (item.confirmLabel && !confirmed) {
+          confirmed = true
+          button.textContent = item.confirmLabel
+          return
+        }
         item.onActivate?.()
         if (!disposed && !editor.isDestroyed && view.editable) {
           if (refocus) view.focus()

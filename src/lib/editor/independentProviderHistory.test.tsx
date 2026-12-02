@@ -40,7 +40,7 @@ function mount(theme: "light" | "dark", initialDocument = initial) {
   const area = (index: number) => pane(index).querySelector<HTMLElement>(".hn-editor-content")!
   const open = () => {
     fireEvent.click(pane(0).querySelector("[data-drag-handle]")!)
-    fireEvent.click(within(pane(0)).getByText("下一行"))
+    fireEvent.click(within(pane(0)).getByText("添加"))
     fireEvent.click(within(pane(0)).getByText("图像"))
     const dialog = within(document.body).getByRole("dialog", { name: "插入图像" })
     fireEvent.change(dialog.querySelector("input[type=file]")!, { target: { files: [new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])], "p.png", { type: "image/png" })] } })

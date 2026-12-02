@@ -3,7 +3,7 @@ import { StrictMode, createRef } from "react"
 import { flushSync } from "react-dom"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NoteDocumentProvider, NoteEditorView, type NoteDocumentController, type NoteDocumentProviderProps } from "../index"
+import { NoteDocumentProvider, NoteEditorView, type NoteDocumentController, type NoteDocumentProviderProps, type NoteDrawingOpen } from "../index"
 import { HNN_CARD_EMPTY_DATA } from "../hnn/cardPayload"
 import { HNN_DRAWING_EMPTY_DATA } from "../hnn/drawingPayload"
 import { demoFixtures } from "../../demo/fixtures"
@@ -38,7 +38,7 @@ it("mounts without randomUUID and preserves shared history, drafts, leases and t
   vi.stubGlobal("crypto", { getRandomValues: crypto.getRandomValues.bind(crypto) })
   let finishFirstWrite!: () => void
   const firstWrite = new Promise<void>((resolve) => { finishFirstWrite = resolve })
-  const onSave = vi.fn<NoteDocumentProviderProps["onSave"]>()
+  const onSave = vi.fn<NonNullable<NoteDocumentProviderProps["onSave"]>>()
     .mockImplementationOnce(() => firstWrite).mockResolvedValue(undefined)
   const h = mount({ initialDocument: initialDocument("card"), onSave })
   const c = h.controller(), expectedSessionId = c.getState().identity!.sessionId
@@ -252,9 +252,41 @@ describe("formal root Provider/View lifecycle", () => {
 })
 
 describe("formal card/drawing drafts", () => {
+  it("delegates drawing to the host, retries opening, and commits the same block after it moves", async () => {
+    const open = vi.fn<NoteDrawingOpen>().mockRejectedValueOnce(new Error("画板未就绪")).mockResolvedValue(undefined)
+    const h = mount({ initialDocument: initialDocument("drawing"), onDrawingOpen: open })
+    const preview = () => within(h.area()).getByLabelText("编辑画板")
+    fireEvent.click(preview())
+    await waitFor(() => expect(within(h.area()).getByRole("alert").textContent).toContain("点击画板重试"))
+    fireEvent.click(preview())
+    await waitFor(() => expect(open).toHaveBeenCalledTimes(2))
+    const [target, controls] = open.mock.calls[1]!
+    expect(target.data).toBe(HNN_DRAWING_EMPTY_DATA)
+    expect(within(document.body).queryByRole("dialog", { name: "全屏绘图" })).toBeNull()
+    expect(h.container.querySelector(".hn-editor-data-drawer--drawing")).toBeNull()
+    expect(await controls.submit("wrong-revision", target.data)).toMatchObject({ kind: "failed", reason: "conflict" })
+    const oversized = JSON.stringify({ strokes: Array.from({ length: 129 }, (_, i) => ({ id: String(i), tool: "line", points: [] })) })
+    await act(async () => {
+      expect(await controls.submit(target.revision, oversized)).toMatchObject({ kind: "failed", reason: "invalid" })
+    })
+    expect(h.props.onSave).not.toHaveBeenCalled()
+    const lastHandle = h.area().querySelectorAll<HTMLElement>("[data-drag-handle]")[1]!
+    fireEvent.click(lastHandle)
+    fireEvent.click(within(h.area().closest(".hn-editor")!).getByText("上移"))
+    expect(h.area().querySelector("[data-hnn-node], p")?.getAttribute("nodeid")).toBe(target.nodeId)
+    const stroke = JSON.stringify({ strokes: [{ id: "kept", tool: "line", points: [{ x: 1, y: 1 }, { x: 20, y: 10 }] }] })
+    await act(async () => {
+      expect(await controls.submit(target.revision, stroke)).toMatchObject({ kind: "saved", target: { nodeId: target.nodeId } })
+    })
+    expect(h.props.onSave).toHaveBeenCalledTimes(1)
+    expect(h.area().querySelector(".hn-editor-drawing-preview")).not.toBeNull()
+    controls.close()
+    expect(await controls.submit(target.revision, stroke)).toMatchObject({ kind: "failed", reason: "missing" })
+  })
+
   it.each([
-    ["card", "取消"], ["drawing", "取消"],
-    ["card", "完成"], ["drawing", "完成"]
+    ["card", "取消"], ["drawing", "返回笔记"],
+    ["card", "完成"]
   ] as const)("%s %s resumes autosave of accepted body without saving discarded draft edits", async (kind, action) => {
     vi.useFakeTimers()
     const h = mount({ initialDocument: initialDocument(kind) })
@@ -306,11 +338,11 @@ describe("formal card/drawing drafts", () => {
     await act(async () => {
       const lease = await c.setInputFrozen(true, { expectedSessionId, requestId: "close" })
       if (!("leaseId" in lease)) throw new Error("lease missing")
-      fireEvent.click(within(dialog).getByText("取消"))
+      fireEvent.click(within(dialog).getByText(kind === "card" ? "取消" : "返回笔记"))
       expect(c.getState().draft.phase).toBe("editing")
       await c.setInputFrozen(false, { expectedSessionId, requestId: "close", leaseId: lease.leaseId })
     })
-    fireEvent.click(within(dialog).getByText("取消"))
+    fireEvent.click(within(dialog).getByText(kind === "card" ? "取消" : "返回笔记"))
     expect(c.getState().draft.phase).toBe("none")
     expect(h.onChange).not.toHaveBeenCalled()
     expect(h.props.onSave).not.toHaveBeenCalled()
