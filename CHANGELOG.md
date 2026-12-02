@@ -8,6 +8,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ## [3.6.1] - 2026-12-01
 
 - HAM-445：笔记编辑器的按钮、输入框、抽屉、弹层和图标复用 components 0.4 的 Web 组件与主题 token。
+- HAM-447：从公开 npm 安装 `@hamster-note/components@0.4.0-beta.0`，修复 notes tarball 独立安装时找不到本地依赖的问题。
 
 ## [Unreleased]
 
