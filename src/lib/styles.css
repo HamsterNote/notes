@@ -1656,7 +1656,7 @@
   outline-offset: 2px;
 }
 
-/* painting-toolbar 0.8.4 uses literal colors, including inline shell colors.
+/* painting-toolbar uses literal colors, including inline shell colors.
  * Panels render under this per-view shell; specificity beats injected vendor CSS. */
 .hn-editor .hn-view-toolbar .hn-pane-panel {
   background: var(--hn-bg);

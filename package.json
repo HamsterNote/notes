@@ -99,7 +99,7 @@
     "vite": "^7.0.4",
     "vite-plugin-dts": "^4.5.4",
     "vitest": "^4.0.10",
-    "@hamster-note/painting-toolbar": "file:vendor/hamster-note-painting-0.8.4-57a82fb.tgz"
+    "@hamster-note/painting-toolbar": "npm:@hamster-note/painting@0.9.0"
   },
   "dependencies": {
     "@hamster-note/components": "file:vendor/hamster-note-components-0.4.0-beta.0.tgz",

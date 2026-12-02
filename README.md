@@ -35,11 +35,11 @@ yarn build
 
 ## 公共 API
 
-### 分栏工具栏与文件入口（painting 0.8.4）
+### 分栏工具栏与文件入口（painting 0.9.0）
 
 `NoteEditorView` 新增可选的分栏工具栏输入：`files`、`currentFileKey`、`paneId`、`busy`、`onSelectFile`、`onRequestRemove` 与 `layout`。文件按钮位于撤销/重做之后；库只发起带 `paneId` 与 `requestId` 的异步请求，当前项与列表始终由宿主快照决定，移除最后一项被禁止。未传 `files` 时保留旧工具且不显示文件入口。
 
-`layout` 为 `{ edge: 'top' | 'bottom', insets: { top, bottom, left, right }, headerContentInset, bounds? }`。提供后使用 painting 0.8.4 的 `ToolbarShell` 在所属栏边缘渲染固定工具栏，`top`/`bottom` 安全区各消费一次（`headerContentInset` 与 `top` 取最大值，不相加），并通过占用空间回调为正文预留高度；仅切换 `edge` 不重建文档或会话。左右分屏两栏均传 `bottom`，上下分屏上栏传 `top`、下栏传 `bottom`。构建时期使用 `vendor/hamster-note-painting-0.8.4-57a82fb.tgz`，发布依赖待 painting 0.8.4 上架后统一。
+`layout` 为 `{ edge: 'top' | 'bottom', insets: { top, bottom, left, right }, headerContentInset, bounds? }`。提供后使用 painting 0.9.0 的 `ToolbarShell` 在所属栏边缘渲染固定工具栏，`top`/`bottom` 安全区各消费一次（`headerContentInset` 与 `top` 取最大值，不相加），并通过占用空间回调为正文预留高度；仅切换 `edge` 不重建文档或会话。左右分屏两栏均传 `bottom`，上下分屏上栏传 `top`、下栏传 `bottom`。构建通过 npm 别名 `@hamster-note/painting-toolbar` 使用公开包的 `/toolbar` 入口。
 
 ### 3.1.2 宿主引用失效与图片上传
 
