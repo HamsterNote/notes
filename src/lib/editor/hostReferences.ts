@@ -329,7 +329,7 @@ export function installHostReferences(editor: Editor, options: HostReferenceOpti
   const activations = new Set<AbortController>()
 
   const selectCandidate = (kind: HostCandidateKind, candidate: HostReferenceCandidate, range?: HostReferenceInsertRange): boolean => {
-    if (destroyed || editor.isDestroyed) return false
+    if (destroyed || editor.isDestroyed || !editor.view.editable) return false
     if (!isCandidateKind(kind)) return false
     if (!candidateWithinBudget(candidate)) return false
     const nodeType = editor.state.schema.nodes[kind]

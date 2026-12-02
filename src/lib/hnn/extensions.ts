@@ -927,7 +927,7 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
 
       let closeEditor: (() => void) | null = null
       preview.addEventListener("click", () => {
-        if (closeEditor !== null) return
+        if (closeEditor !== null || !editor.view.editable) return
         error.textContent = ""
         closeEditor = openHnnMiniEditor({
           editor,

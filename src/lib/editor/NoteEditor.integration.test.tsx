@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { encodeHnn, type HnnDocument } from "../hnn/codec"
+import { decodeHnn, encodeHnn, type HnnDocument } from "../hnn/codec"
+import { HNN_DRAWING_EMPTY_DATA } from "../hnn/drawingPayload"
 import { exportMarkdown } from "../hnn/markdown"
 import { NoteEditor } from "./NoteEditor"
 import { EditorSession } from "./session"
@@ -14,6 +15,7 @@ import type {
   PictureUploadResult
 } from "./types"
 import type { MarkdownExportProps } from "./MarkdownExport"
+import type { NoteDrawingOpen, NoteDrawingResult } from "./drawingEdit"
 
 /**
  * 6.7 / 7.3 / 7.6 编辑器最终接线的集成测试：全部经由内部 NoteEditor 真实渲染，
@@ -192,6 +194,28 @@ beforeEach(() => {
 })
 
 describe("7.3 保存状态接线", () => {
+  it("commits an open formula before freezing the drawing snapshot", async () => {
+    const initialDocument: HnnDocument = { schemaVersion: 1, data: { type: "doc", content: [
+      { type: "formula", attrs: { nodeId: ids.b, latex: "x" } },
+      { type: "drawing", attrs: { nodeId: ids.c, data: HNN_DRAWING_EMPTY_DATA } }
+    ] } }
+    const onDrawingOpen = vi.fn<NoteDrawingOpen>().mockResolvedValue(undefined)
+    const onSave = vi.fn<NoteSave>().mockResolvedValue({ kind: "saved" })
+    const view = renderEditor({ initialDocument, onDrawingOpen, onSave })
+    fireEvent.click(within(view.container).getByRole("button", { name: "编辑画板" }))
+    await waitFor(() => expect(onDrawingOpen).toHaveBeenCalledOnce())
+    const [target, controls] = onDrawingOpen.mock.calls[0]!
+    fireEvent.click(within(view.container).getByRole("button", { name: "编辑公式" }))
+    const formula = within(document.body).getByRole("textbox", { name: "LaTeX 源码" })
+    fireEvent.input(formula, { target: { value: "x+y" } })
+    await act(async () => {
+      expect(await controls.submit(target.revision, target.data)).toMatchObject({ kind: "saved" })
+    })
+    expect(onSave).toHaveBeenCalledOnce()
+    expect(decodeHnn(onSave.mock.calls[0]![0]).firstChild?.attrs["latex"]).toBe("x+y")
+    expect(within(document.body).queryByRole("textbox", { name: "LaTeX 源码" })).toBeNull()
+  })
+
   it("初始已保存；编辑后显脏；点击保存以真实 CAS context 调用 onSave，成功后回到已保存", async () => {
     const savedSnapshots: HnnDocument[] = []
     const contexts: Array<{ documentId: string; baseRevision?: string }> = []
@@ -343,6 +367,61 @@ describe("7.3 保存状态接线", () => {
 })
 
 describe("6.7 图片上传接线", () => {
+  it.each(["saved", "conflict", "cancel upload"] as const)(
+    "settles a deferred picture after drawing save: %s",
+    async outcome => {
+      const upload = deferred<PictureUploadResult>()
+      const drawingSave = deferred<Awaited<ReturnType<NoteSave>>>()
+      const onPictureUpload = vi.fn<PictureUploadHandler>(() => upload.promise)
+      const onDrawingOpen = vi.fn<NoteDrawingOpen>().mockResolvedValue(undefined)
+      const onSave = vi.fn<NoteSave>().mockReturnValueOnce(drawingSave.promise).mockResolvedValue({ kind: "saved" })
+      const initialDocument: HnnDocument = { schemaVersion: 1, data: { type: "doc", content: [
+        { type: "paragraph", attrs: { nodeId: ids.a }, content: [{ type: "text", text: "正文" }] },
+        { type: "drawing", attrs: { nodeId: ids.b, data: HNN_DRAWING_EMPTY_DATA } }
+      ] } }
+      const view = renderEditor({ initialDocument, onSave, onDrawingOpen, onPictureUpload })
+      const session = latestSession()
+      const editor = session.editor
+      fireEvent(editor.view.dom, pasteEventWithFiles([imageFile()]))
+      await waitFor(() => expect(onPictureUpload).toHaveBeenCalledOnce())
+      const pending = session.pictureUpload!.getState().items[0]!
+      fireEvent.click(within(view.container).getByRole("button", { name: "编辑画板" }))
+      await waitFor(() => expect(onDrawingOpen).toHaveBeenCalledOnce())
+      const [target, controls] = onDrawingOpen.mock.calls[0]!
+      const drawData = JSON.stringify({ strokes: [{ id: "line", tool: "line", points: [{ x: 1, y: 1 }, { x: 20, y: 10 }] }] })
+      let receipt!: Promise<NoteDrawingResult>
+      act(() => { receipt = controls.submit(target.revision, drawData) })
+      expect(onSave).toHaveBeenCalledOnce()
+      expect(editor.view.editable).toBe(false)
+      const src = "https://example.com/photo.png"
+      await act(async () => {
+        upload.resolve({ src })
+        await upload.promise
+      })
+      expect(session.pictureUpload!.getState().items).toMatchObject([{ uploadId: pending.uploadId, attempt: 1 }])
+      expect(view.container.querySelector(`img[src="${src}"]`)).toBeNull()
+
+      if (outcome === "cancel upload") act(() => { session.pictureUpload!.cancel(pending.uploadId) })
+      await act(async () => {
+        drawingSave.resolve({ kind: outcome === "conflict" ? "conflict" : "saved" })
+        expect(await receipt).toMatchObject(outcome === "conflict" ? { kind: "failed", reason: "conflict" } : { kind: "saved" })
+      })
+      const savedPictures = (call: number) => decodeHnn(onSave.mock.calls[call]![0]).children
+        .filter(node => node.type.name === "picture")
+        .map(node => node.attrs["src"] as unknown)
+      expect(view.container.querySelectorAll(`img[src="${src}"]`)).toHaveLength(outcome === "cancel upload" ? 0 : 1)
+      expect(session.pictureUpload!.getState().items).toEqual([])
+      expect(onPictureUpload).toHaveBeenCalledOnce()
+      expect(savedPictures(0)).toEqual([])
+      if (outcome !== "cancel upload") {
+        expect(session.state.dirty).toBe(true)
+        await act(async () => { await session.save() })
+        expect(onSave).toHaveBeenCalledTimes(2)
+        expect(savedPictures(1)).toEqual([src])
+      }
+    }
+  )
+
   it("未提供 onPictureUpload：不呈现 picker 与 file input（保持无上传入口语义）", () => {
     const view = renderEditor()
     try {

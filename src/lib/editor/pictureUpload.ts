@@ -56,7 +56,7 @@ export interface PictureUploadOptions {
   readonly onStateChange?: (state: PictureUploadState) => void
   readonly canStart?: () => boolean
   readonly canCommit?: () => boolean
-  /** Shared sessions confirm authority acceptance; legacy editors dispatch directly. */
+  /** Shared sessions can report acceptance from the document authority. */
   readonly dispatch?: (transaction: Transaction) => boolean
 }
 
@@ -197,8 +197,9 @@ export function installPictureUpload(editor: Editor, options: PictureUploadOptio
   const dispatch = (tr: Transaction): boolean => {
     if (destroyed || editor.isDestroyed) return false
     if (options.dispatch) return options.dispatch(tr)
+    const before = editor.state
     editor.view.dispatch(tr)
-    return true
+    return !editor.isDestroyed && editor.state !== before
   }
   const dispatchDecorationMeta = (meta: UploadMeta): boolean => {
     return dispatch(editor.state.tr.setMeta(uploadKey, meta))

@@ -3,7 +3,7 @@ import { Editor } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { Plugin, type Transaction } from "@tiptap/pm/state"
 import { encodeHnn, decodeHnn, type HnnDocument } from "../hnn/codec"
-import { createHnnSessionExtensions } from "../hnn/extensions"
+import { createHnnSessionExtensions, flushHnnPendingEdits } from "../hnn/extensions"
 import { installBlockReorder } from "./blockReorder"
 import { openBlockMenu } from "./blockMenu"
 import { drawingFailure, prepareDrawingEdit, type NoteDrawingResult, type NoteDrawingTarget } from "./drawingEdit"
@@ -244,6 +244,8 @@ export class EditorSession {
   /** 只增安装上传插件：不动 doc/selection/history/baseline，editor 实例保持不变。 */
   #installPictureUpload(): void {
     this.#pictureUpload = installPictureUpload(this.editor, {
+      canStart: () => !this.#drawingWrite && this.editor.view.editable,
+      canCommit: () => !this.#drawingWrite,
       upload: (file, request) => {
         // 运行期读取当前 handler 字段：同 key 更新 callback 后，只有未来 startUpload
         // 用新 handler；在途请求的 uploadId/attempt/signal 保持稳定。
@@ -385,9 +387,10 @@ export class EditorSession {
 
   async submitDrawing(target: NoteDrawingTarget, data: string, persistent: boolean): Promise<NoteDrawingResult> {
     if (this.#destroyed) return drawingFailure("missing", "笔记会话已关闭")
-    if (this.#drawingWrite || !this.editor.view.editable || this.editor.view.composing) {
+    if (this.#drawingWrite || !this.editor.view.editable || this.editor.view.composing || !flushHnnPendingEdits(this.editor)) {
       return drawingFailure("busy", "笔记正在处理其他编辑，请重试")
     }
+    if (this.#destroyed) return drawingFailure("missing", "笔记会话已关闭")
     this.#drawingWrite = true
     this.editor.setEditable(false, false)
     try {
@@ -418,7 +421,10 @@ export class EditorSession {
     } finally {
       this.#drawingTransaction = null
       this.#drawingWrite = false
-      if (!this.#destroyed) this.editor.setEditable(true, false)
+      if (!this.#destroyed) {
+        this.editor.setEditable(true, false)
+        this.#pictureUpload?.flushCompletions()
+      }
     }
   }
 
