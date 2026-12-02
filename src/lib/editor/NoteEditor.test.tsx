@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
+import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { StrictMode } from "react"
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import type { Editor } from "@tiptap/core"
@@ -12,6 +12,7 @@ import { NoteEditor } from "./NoteEditor"
 import { EditorSession } from "./session"
 import { encodeNoteEditorSessionKey } from "./sessionKey"
 import type { EditorSessionOptions, NoteSave } from "./types"
+import type { NoteDrawingOpen, NoteDrawingResult } from "./drawingEdit"
 
 const createdSessions = vi.hoisted(() => [] as EditorSession[])
 const createdOptions = vi.hoisted(() => [] as EditorSessionOptions[])
@@ -1749,6 +1750,59 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     expect(document.querySelector(".hn-editor-data-drawer--drawing")).toBeNull()
     return within(document.body).getByRole("dialog", { name: "全屏绘图" })
   }
+
+  it.each(["delete", "undo"] as const)("blocks %s until a drawing save is confirmed", async action => {
+    let confirmWrite!: () => void
+    const confirmation = new Promise<void>(resolve => { confirmWrite = resolve })
+    let persisted: HnnDocument | undefined
+    const onSave = vi.fn<NoteSave>(async snapshot => {
+      await confirmation
+      persisted = snapshot
+      return { kind: "saved" }
+    })
+    const onChange = vi.fn<(document: HnnDocument) => void>()
+    const onDrawingOpen = vi.fn<NoteDrawingOpen>().mockResolvedValue(undefined)
+    const view = render(<NoteEditor documentId="drawing-save" loadKey={1}
+      initialDocument={{ schemaVersion: 1, data: { type: "doc", content: [{
+        type: "paragraph", attrs: { nodeId: nid(949) }, content: [{ type: "text", text: "保留正文" }]
+      }] } }}
+      onSave={onSave} onDrawingOpen={onDrawingOpen} onChange={onChange} />)
+    const { editor } = createdSessions.at(-1)!
+    const drawingNode = editor.schema.nodes["drawing"]!.create({ nodeId: nid(950), data: HNN_DRAWING_EMPTY_DATA })
+    act(() => { editor.view.dispatch(editor.state.tr.insert(editor.state.doc.content.size, drawingNode)) })
+    fireEvent.click(within(view.container).getByRole("button", { name: "编辑画板" }))
+    await waitFor(() => expect(onDrawingOpen).toHaveBeenCalledOnce())
+    const [target, controls] = onDrawingOpen.mock.calls[0]!
+    let receipt!: Promise<NoteDrawingResult>
+    act(() => { receipt = controls.submit(target.revision, JSON.stringify(oneStrokeValue)) })
+    expect(onSave).toHaveBeenCalledOnce()
+    const before = editor.state.doc
+    expect(editor.view.editable).toBe(false)
+    act(() => {
+      if (action === "undo") editor.commands.undo()
+      else {
+        const pos = posOfFirst(editor, "drawing")
+        editor.view.dispatch(editor.state.tr.delete(pos, pos + drawingNode.nodeSize))
+      }
+    })
+    expect(editor.state.doc.eq(before)).toBe(true)
+    expect(persisted).toBeUndefined()
+    expect(onChange).toHaveBeenCalledOnce()
+    await act(async () => {
+      confirmWrite()
+      const result = await receipt
+      expect(result.kind).toBe("saved")
+      if (result.kind === "saved") {
+        expect(result.target.nodeId).toBe(target.nodeId)
+        expect(result.target.data).toBe(editor.state.doc.lastChild!.attrs["data"])
+      }
+    })
+    expect(persisted).toEqual(encodeHnn(editor.state.doc))
+    expect(onChange).toHaveBeenLastCalledWith(persisted)
+    expect(editor.view.editable).toBe(true)
+    act(() => { editor.commands.undo() })
+    expect(editor.state.doc.eq(before)).toBe(true)
+  })
 
   it("全屏绘图草稿零事务，保存单事务，支持撤销、重做与重载", async () => {
     drawingStub.nextValue = oneStrokeValue

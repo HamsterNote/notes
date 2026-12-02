@@ -3,7 +3,7 @@ import { StrictMode, createRef } from "react"
 import { flushSync } from "react-dom"
 import { act, cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi } from "vitest"
-import { NoteDocumentProvider, NoteEditorView, type NoteDocumentController, type NoteDocumentProviderProps, type NoteDrawingOpen } from "../index"
+import { NoteDocumentProvider, NoteEditorView, type NoteDocumentController, type NoteDocumentProviderProps, type NoteDrawingOpen, type NoteDrawingResult } from "../index"
 import { HNN_CARD_EMPTY_DATA } from "../hnn/cardPayload"
 import { HNN_DRAWING_EMPTY_DATA } from "../hnn/drawingPayload"
 import { demoFixtures } from "../../demo/fixtures"
@@ -252,6 +252,65 @@ describe("formal root Provider/View lifecycle", () => {
 })
 
 describe("formal card/drawing drafts", () => {
+  it("releases an unsubmitted drawing draft when its view unmounts and resumes autosave", async () => {
+    vi.useFakeTimers()
+    const h = mount({ initialDocument: initialDocument("drawing") })
+    paste(h.area("b"), "前置编辑")
+    fireEvent.click(within(h.area()).getByLabelText("编辑画板"))
+    expect(within(document.body).getByRole("dialog", { name: "全屏绘图" })).toBeTruthy()
+    expect(h.area("b").getAttribute("contenteditable")).toBe("false")
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(h.props.onSave).not.toHaveBeenCalled()
+
+    h.rerender(<NoteDocumentProvider {...h.props}><NoteEditorView key="b" viewId="b" /></NoteDocumentProvider>)
+    expect(within(document.body).queryByRole("dialog", { name: "全屏绘图" })).toBeNull()
+    expect(h.controller().getState().draft.phase).toBe("none")
+    expect(h.area("b").getAttribute("contenteditable")).toBe("true")
+    paste(h.area("b"), "卸载后编辑")
+    const latest = h.onChange.mock.calls.at(-1)![0]
+    await act(async () => { await vi.advanceTimersByTimeAsync(600) })
+    expect(h.props.onSave).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ document: latest }), expect.objectContaining({ reason: "autosave" }))
+    expect(h.controller().getState().save).toBe("clean")
+
+    h.rerender(<NoteDocumentProvider {...h.props} />)
+    expect(h.area().textContent).toContain("卸载后编辑")
+    expect(h.area().getAttribute("contenteditable")).toBe("true")
+    expect(within(document.body).queryByRole("dialog", { name: "全屏绘图" })).toBeNull()
+    fireEvent.click(within(h.area()).getByLabelText("编辑画板"))
+    fireEvent.click(within(document.body).getByRole("button", { name: "返回笔记" }))
+    expect(h.area("b").getAttribute("contenteditable")).toBe("true")
+  })
+
+  it("settles an in-flight drawing save across view unmount and remount", async () => {
+    let confirmWrite!: () => void
+    const confirmation = new Promise<void>(resolve => { confirmWrite = resolve })
+    const onSave = vi.fn<NonNullable<NoteDocumentProviderProps["onSave"]>>(() => confirmation)
+    const onDrawingOpen = vi.fn<NoteDrawingOpen>().mockResolvedValue(undefined)
+    const h = mount({ initialDocument: initialDocument("drawing"), onSave, onDrawingOpen })
+    fireEvent.click(within(h.area()).getByLabelText("编辑画板"))
+    await waitFor(() => expect(onDrawingOpen).toHaveBeenCalledOnce())
+    const [target, controls] = onDrawingOpen.mock.calls[0]!
+    const data = JSON.stringify({ strokes: [{ id: "pending", tool: "line", points: [{ x: 1, y: 1 }, { x: 20, y: 10 }] }] })
+    let receipt!: Promise<NoteDrawingResult>
+    act(() => { receipt = controls.submit(target.revision, data) })
+    expect(onSave).toHaveBeenCalledOnce()
+    const candidate = onSave.mock.calls[0]![0].document
+    h.rerender(<NoteDocumentProvider {...h.props}><NoteEditorView key="b" viewId="b" /></NoteDocumentProvider>)
+    h.rerender(<NoteDocumentProvider {...h.props} />)
+    expect(h.area("b").getAttribute("contenteditable")).toBe("false")
+    expect(h.area().querySelector(".hn-editor-drawing-preview")).toBeNull()
+    await act(async () => {
+      confirmWrite()
+      expect(await receipt).toMatchObject({ kind: "saved", target: { nodeId: target.nodeId } })
+    })
+    expect(h.onChange).toHaveBeenCalledExactlyOnceWith(candidate, expect.anything())
+    expect(h.area().querySelector(".hn-editor-drawing-preview")).not.toBeNull()
+    expect(h.area("b").querySelector(".hn-editor-drawing-preview")).not.toBeNull()
+    expect(h.area("b").getAttribute("contenteditable")).toBe("true")
+    expect(h.controller().getState().save).toBe("clean")
+  })
+
   it("delegates drawing to the host, retries opening, and commits the same block after it moves", async () => {
     const open = vi.fn<NoteDrawingOpen>().mockRejectedValueOnce(new Error("画板未就绪")).mockResolvedValue(undefined)
     const h = mount({ initialDocument: initialDocument("drawing"), onDrawingOpen: open })

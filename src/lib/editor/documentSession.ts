@@ -78,7 +78,7 @@ export class DocumentSession {
   private pending: SavePending | undefined
   private failure: Extract<SaveTerminal, { kind: "failure" }> | undefined
   private writeAbort: AbortController | undefined
-  private drawingWrite = false
+  private drawingWrite: DocumentView | undefined
   private timer: ReturnType<typeof setTimeout> | undefined
   private freezeQueue: Promise<unknown> = Promise.resolve()
   private pendingAcquires = 0
@@ -392,18 +392,28 @@ export class DocumentSession {
     if (this.pictureDialog?.viewId === viewId) this.closePictureDialog(viewId)
     record.pictureUpload?.destroy()
     record.references?.destroy()
-    for (const cleanup of record.cleanup) cleanup()
     this.views.delete(viewId)
+    // The staged transaction still uses this view's editor after a forced layout change.
+    if (this.drawingWrite !== record) this.destroyView(record)
+    if (this.lifecycle === "ready" && this.draft.phase !== "none" &&
+      this.draft.kind === "drawing" && this.draft.ownerViewId === viewId) {
+      this.endDraft()
+    } else this.notify()
+  }
+  private destroyView(record: DocumentView): void {
+    for (const cleanup of record.cleanup) cleanup()
     record.editor.destroy()
-    this.notify()
   }
   private canInput(): boolean {
     return this.lifecycle === "ready" && !this.frozen && ((!this.drawingWrite && this.draft.phase === "none") || this.completingDraft)
   }
   dispatch(viewId: string, transaction: Transaction): boolean {
     const record = this.views.get(viewId)
+    return !!record && this.dispatchFrom(record, transaction)
+  }
+  private dispatchFrom(record: DocumentView, transaction: Transaction): boolean {
     const authority = this.authority
-    if (!record || !authority || !this.canInput() || this.dispatching) return false
+    if (!authority || !this.canInput() || this.dispatching) return false
     const editor = record.editor
     if (!transaction.before.eq(editor.state.doc) || !transaction.before.eq(authority.doc)) {
       this.error = new Error("Stale transaction rejected atomically")
@@ -645,7 +655,7 @@ export class DocumentSession {
     if (this.drawingWrite || this.frozen || this.freezing || this.pictureDialog || (!ownsDraft && this.draft.phase !== "none")) {
       return drawingFailure("busy", "笔记正在处理其他编辑，请重试")
     }
-    this.drawingWrite = true
+    this.drawingWrite = record
     clearTimeout(this.timer)
     this.refreshEditable()
     const abort = new AbortController()
@@ -665,14 +675,18 @@ export class DocumentSession {
       const capturedHost = copyHost(this.host)
       if (persistent && (candidate.transaction || this.getState().dirty.body || this.getState().dirty.host)) {
         this.writeAbort = abort
-        await this.writeSnapshot(candidate.document, capturedHost, "editor-button", createSessionUuid(), abort.signal)
-        if (abort.signal.aborted || this.views.get(viewId) !== record) return drawingFailure("missing", "笔记会话已关闭")
+        const aborted = new Promise<void>(resolve => abort.signal.addEventListener("abort", () => resolve(), { once: true }))
+        await Promise.race([
+          this.writeSnapshot(candidate.document, capturedHost, "editor-button", createSessionUuid(), abort.signal),
+          aborted
+        ])
+        if (abort.signal.aborted) return drawingFailure("missing", "笔记会话已关闭")
         this.baseline = candidate.transaction?.doc ?? this.authority!.doc
         this.hostBaseline = capturedHost
         this.failure = undefined
         this.error = undefined
       }
-      if (transaction && !this.commitDraft(() => this.dispatch(viewId, transaction))) {
+      if (transaction && !this.commitDraft(() => this.dispatchFrom(record, transaction))) {
         return drawingFailure("conflict", "绘图提交被拒绝，请重新打开")
       }
       return { kind: persistent ? "saved" : "applied", target: { ...target, data: candidate.data, revision: createSessionUuid() } }
@@ -680,7 +694,8 @@ export class DocumentSession {
       return drawingFailure("save", error instanceof Error ? error.message : "绘图保存失败，请重试")
     } finally {
       if (this.writeAbort === abort) this.writeAbort = undefined
-      this.drawingWrite = false
+      this.drawingWrite = undefined
+      if (this.views.get(viewId) !== record) this.destroyView(record)
       this.refreshEditable()
       this.flushUploads()
       const { dirty } = this.getState()
