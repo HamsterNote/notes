@@ -1,10 +1,14 @@
 import { installInteractionToolbar } from "./interactionToolbar"
 import { Editor } from "@tiptap/core"
 import type { Node as ProseMirrorNode } from "@tiptap/pm/model"
+import { Plugin, type Transaction } from "@tiptap/pm/state"
 import { encodeHnn, decodeHnn, type HnnDocument } from "../hnn/codec"
-import { createHnnSessionExtensions } from "../hnn/extensions"
+import { createHnnSessionExtensions, flushHnnPendingEdits } from "../hnn/extensions"
 import { installBlockReorder } from "./blockReorder"
 import { openBlockMenu } from "./blockMenu"
+import { drawingFailure, prepareDrawingEdit, type NoteDrawingResult, type NoteDrawingTarget } from "./drawingEdit"
+import { createHnnNodeId } from "../hnn/nodeId"
+import { registerHnnTransactionPermission } from "../hnn/transactionPermission"
 import { installHostReferences, type HostReferenceInstaller } from "./hostReferences"
 import { installHnnClipboardHistoryBoundary } from "./nativeClipboard"
 import { notifyPictureResolverChange } from "./pictureResolution"
@@ -64,6 +68,9 @@ export class EditorSession {
   #encodingError: unknown
   #destroyed = false
   #pending: PendingSave | undefined
+  #drawingWrite = false
+  #drawingTransaction: Transaction | null = null
+  #removeTransactionPermission: () => void
   #listeners = new Set<Listener>()
   #pictureDialogListeners = new Set<Listener>()
   #pictureDialog: EditorPictureDialog | undefined
@@ -115,6 +122,11 @@ export class EditorSession {
       },
       onUpdate: () => this.#handleUpdate()
     })
+    this.editor.registerPlugin(new Plugin({
+      filterTransaction: transaction => !transaction.docChanged || !this.#drawingWrite || transaction === this.#drawingTransaction
+    }))
+    this.#removeTransactionPermission = registerHnnTransactionPermission(this.editor, () =>
+      this.#drawingWrite ? this.#drawingTransaction !== null : this.editor.view.editable)
     this.#removeClipboardHistoryBoundary = installHnnClipboardHistoryBoundary(this.editor)
     // 顶层块重排只挂 widget decoration 与手势监听，不改变初始文档与历史。
     // openMenu 注入块操作菜单（DESIGN.md §9/D9）：手柄点击/键盘激活打开，
@@ -232,6 +244,8 @@ export class EditorSession {
   /** 只增安装上传插件：不动 doc/selection/history/baseline，editor 实例保持不变。 */
   #installPictureUpload(): void {
     this.#pictureUpload = installPictureUpload(this.editor, {
+      canStart: () => !this.#drawingWrite && this.editor.view.editable,
+      canCommit: () => !this.#drawingWrite,
       upload: (file, request) => {
         // 运行期读取当前 handler 字段：同 key 更新 callback 后，只有未来 startUpload
         // 用新 handler；在途请求的 uploadId/attempt/signal 保持稳定。
@@ -368,6 +382,53 @@ export class EditorSession {
   }
 
   save(): Promise<NoteSaveResult | undefined> {
+    return this.#saveDocument(this.editor.state.doc)
+  }
+
+  async submitDrawing(target: NoteDrawingTarget, data: string, persistent: boolean): Promise<NoteDrawingResult> {
+    if (this.#destroyed) return drawingFailure("missing", "笔记会话已关闭")
+    if (this.#drawingWrite || !this.editor.view.editable || this.editor.view.composing || !flushHnnPendingEdits(this.editor)) {
+      return drawingFailure("busy", "笔记正在处理其他编辑，请重试")
+    }
+    if (this.#destroyed) return drawingFailure("missing", "笔记会话已关闭")
+    this.#drawingWrite = true
+    this.editor.setEditable(false, false)
+    try {
+      if (this.#pending) await this.#pending.promise
+      if (this.#destroyed) return drawingFailure("missing", "笔记会话已关闭")
+      const candidate = prepareDrawingEdit(this.editor, target, data)
+      if (candidate.kind === "failed") return candidate
+      const transaction = candidate.transaction
+      const state = this.editor.state
+      this.#drawingTransaction = transaction
+      if (transaction && state.plugins.some(plugin => plugin.spec.filterTransaction?.(transaction, state) === false)) {
+        return drawingFailure("conflict", "绘图提交被拒绝，未保存更改")
+      }
+      const document = transaction?.doc ?? state.doc
+      if (persistent && !this.#baseline.eq(document)) {
+        const saved = await this.#saveDocument(document)
+        if (saved?.kind !== "saved") {
+          return saved?.kind === "conflict"
+            ? drawingFailure("conflict", "笔记版本已更改，请重新加载")
+            : drawingFailure("save", "绘图保存失败，请重试")
+        }
+      }
+      if (transaction && !this.#destroyed) {
+        this.editor.view.dispatch(transaction)
+        if (!this.editor.state.doc.eq(document)) return drawingFailure("conflict", "绘图提交被拒绝")
+      }
+      return { kind: persistent ? "saved" : "applied", target: { ...target, data: candidate.data, revision: createHnnNodeId() } }
+    } finally {
+      this.#drawingTransaction = null
+      this.#drawingWrite = false
+      if (!this.#destroyed) {
+        this.editor.setEditable(true, false)
+        this.#pictureUpload?.flushCompletions()
+      }
+    }
+  }
+
+  #saveDocument(document: ProseMirrorNode): Promise<NoteSaveResult | undefined> {
     if (this.#pending) return this.#pending.promise
     if (this.#destroyed) return Promise.resolve(undefined)
     if (!this.#onSave) {
@@ -377,7 +438,6 @@ export class EditorSession {
       return Promise.resolve(undefined)
     }
 
-    const document = this.editor.state.doc
     let snapshot: HnnDocument
     try {
       snapshot = encodeHnn(document)
@@ -422,6 +482,7 @@ export class EditorSession {
     this.#listeners.clear()
     this.#pictureDialogListeners.clear()
     this.#removeClipboardHistoryBoundary?.()
+    this.#removeTransactionPermission()
     // 先取消进行中的拖拽手势与 document 监听，再销毁视图。
     this.#removeInteractionToolbar?.()
     this.#removeBlockReorder?.()

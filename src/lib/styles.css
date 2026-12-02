@@ -947,6 +947,8 @@
 
 .hn-editor-content .hn-editor-data-block--drawing .hn-editor-data-preview {
   border-style: dashed;
+  box-sizing: border-box;
+  min-height: 0;
 }
 
 .hn-editor-content .hn-editor-data-preview:hover {
@@ -1398,19 +1400,62 @@
 }
 
 /* ---- drawing Drawer：工具条 + 画布 ---- */
-.hn-editor-drawing-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
+.hn-editor-drawing-dialog {
+  box-sizing: border-box;
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--hn-bg, white);
+  color: var(--hn-text, #111827);
 }
 
-.hn-editor-drawing-canvas {
-  flex: 1;
-  min-height: 240px;
+.hn-editor-drawing {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+}
+
+.hn-editor-drawing__toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px;
+  border-bottom: 1px solid var(--hn-border, #d1d5db);
+}
+
+.hn-editor-drawing__actions {
+  display: inline-flex;
+  gap: 6px;
+  margin-inline-start: auto;
+}
+
+.hn-editor-drawing__surface {
+  flex: 1 1 0;
+  min-height: 0;
   overflow: hidden;
-  border: 1px solid var(--hn-color-border);
-  border-radius: 10px;
-  background: var(--hn-color-surface);
+  background: white;
+}
+
+.hn-editor-drawing-error {
+  display: block;
+  margin-top: 4px;
+}
+
+.hn-editor-drawing-preview {
+  flex: none;
+  display: block;
+  height: auto;
+  max-height: 160px;
+  max-width: 100%;
+  background: white;
 }
 
 /* ---- 底栏：预算展示 + 操作按钮 ---- */

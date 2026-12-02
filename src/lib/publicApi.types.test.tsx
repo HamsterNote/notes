@@ -24,6 +24,7 @@ const EXPECTED_VALUE_EXPORTS: readonly ExpectedExport[] = [
   { name: "NoteDocumentProvider", kind: "value", source: "./editor/NoteDocumentProvider" },
   { name: "NoteEditorView", kind: "value", source: "./editor/NoteDocumentProvider" },
   { name: "NoteEditor", kind: "value", source: "./editor/NoteEditor" },
+  { name: "NoteDrawingCanvas", kind: "value", source: "./editor/NoteDrawingCanvas" },
   { name: "NoteSaveStatus", kind: "value", source: "./editor/NoteSaveStatus" },
   { name: "MarkdownExport", kind: "value", source: "./editor/MarkdownExport" },
   { name: "HnnCodecError", kind: "value", source: "./hnn/codec" },
@@ -34,6 +35,8 @@ const EXPECTED_VALUE_EXPORTS: readonly ExpectedExport[] = [
 ]
 
 const EXPECTED_TYPE_EXPORTS: readonly ExpectedExport[] = [
+  ...["NoteDrawingControls", "NoteDrawingOpen", "NoteDrawingResult", "NoteDrawingTarget"]
+    .map((name): ExpectedExport => ({ name, kind: "type", source: "./editor/drawingEdit" })),
   ...[
     "DocumentEditResult", "PictureReferenceReplacement", "ActiveIdentity", "AcquireFreeze", "ReleaseFreeze", "DetachViewResult", "DraftKind", "DraftPhase", "EncodingState",
     "FreezeOutcome", "HostMetadataSnapshot", "NoteDocumentController", "NoteDocumentProviderProps", "NoteEditorViewProps",
@@ -91,6 +94,8 @@ const ALLOWED_SOURCES = new Set([
   "./editor/NoteDocumentProvider",
   "./editor/documentTypes",
   "./editor/NoteEditor",
+  "./editor/NoteDrawingCanvas",
+  "./editor/drawingEdit",
   "./editor/NoteSaveStatus",
   "./editor/MarkdownExport",
   "./hnn/codec",
@@ -179,7 +184,7 @@ describe("8.2 公共 API：AST 明确清单与来源", () => {
     }
   })
 
-  it("runtime 精确 8 项，旧导出与内部实现均不在", async () => {
+  it("runtime 与公开入口清单一致，旧导出与内部实现均不在", async () => {
     const runtime = await import("./index")
     const keys = Object.keys(runtime).sort()
     expect(keys).toEqual(EXPECTED_VALUE_EXPORTS.map((entry) => entry.name).sort())

@@ -14,7 +14,7 @@ it("M1.9 Provider synchronizes checkbox/conversion/history, freeze, failed save/
   const controllerRef = createRef<NoteDocumentController>()
   const onChange = vi.fn<NoteDocumentProviderProps["onChange"]>()
   let saved: HnnDocument | undefined
-  const onSave = vi.fn<NoteDocumentProviderProps["onSave"]>().mockRejectedValueOnce(new Error("disk failure"))
+  const onSave = vi.fn<NonNullable<NoteDocumentProviderProps["onSave"]>>().mockRejectedValueOnce(new Error("disk failure"))
     .mockImplementation(payload => { saved = payload.document; return Promise.resolve() })
   const mounted = render(<NoteDocumentProvider documentId="tasks" loadKey={1} initialDocument={initialDocument}
     initialHostSnapshot={{ changeId: 0, value: { title: "title", summary: "summary" } }}

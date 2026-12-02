@@ -14,6 +14,8 @@ import { HnnHistoryKeys } from "./historyKeys"
 import { HNN_CARD_EMPTY_DATA, parseCardPayload } from "./cardPayload"
 import { deriveHnnDirectoryEntries } from "./directoryEntries"
 import { HNN_DRAWING_EMPTY_DATA, parseDrawingPayload } from "./drawingPayload"
+import { requestDrawingOpen } from "./drawingOpen"
+import { renderDrawingPreview } from "./drawingPreview"
 import { HNN_LIMITS } from "./limits"
 import { installTableEdgeControls } from "./tableEdgeControls"
 import { jsonStringBytes, utf8Bytes } from "./stringBytes"
@@ -291,7 +293,7 @@ function containerRenderText(prefix: (node: PmNode) => string) {
   }
 }
 
-/* ===== card/drawing 数据编辑器 bridge（DESIGN.md §15 底部 Drawer） =====
+/* ===== 卡片数据编辑器 bridge（DESIGN.md §15 底部 Drawer） =====
  * NodeView 不直接渲染 Drawer：editor 侧 React 组件通过 registerHnnDataEditor
  * 注册打开/预检回调，NodeView 只提供最近持久 data 与唯一提交入口 commit。
  * 这样 extensions 不反向依赖 codec（整文档 encodeHnn 预检由 editor 侧实现）。
@@ -300,7 +302,7 @@ function containerRenderText(prefix: (node: PmNode) => string) {
 export type HnnDataCommitResult = { readonly ok: true } | { readonly ok: false; readonly message: string }
 
 export interface HnnDataEditRequest {
-  readonly kind: "card" | "drawing"
+  readonly kind: "card"
   /** 打开瞬间的最近持久 data（Drawer 草稿种子；编辑期间 PM 不发生任何事务）。 */
   readonly data: string
   /** 触发入口（预览按钮）；Drawer 关闭后焦点还原到它。 */
@@ -925,7 +927,7 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
 
       let closeEditor: (() => void) | null = null
       preview.addEventListener("click", () => {
-        if (closeEditor !== null) return
+        if (closeEditor !== null || !editor.view.editable) return
         error.textContent = ""
         closeEditor = openHnnMiniEditor({
           editor,
@@ -1151,17 +1153,6 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
   }
 
   /** 预览元信息只描述最近持久 data：合法 payload 报内容规模，非法旧数据明确提示（绝不自动重置）。 */
-  const DATA_BLOCK_DESCRIBERS: Record<keyof typeof DATA_BLOCK_LABELS, (value: string) => string> = {
-    card: (value) => {
-      const parsed = parseCardPayload(value)
-      return parsed.ok ? `${parsed.value.cards.length} 张卡片` : "数据无效"
-    },
-    drawing: (value) => {
-      const parsed = parseDrawingPayload(value)
-      return parsed.ok ? `${parsed.value.strokes.length} 条笔画` : "数据无效"
-    }
-  }
-
   /**
    * card/drawing 预览块：完整编辑界面是 editor 侧注册的底部 Drawer（DESIGN.md §15），
    * 预览按钮是唯一交互层；点击经 bridge 打开 Drawer，提交只走 commit（单事务 + closeHistory +
@@ -1191,7 +1182,6 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
       },
       addNodeView() {
         const labels = DATA_BLOCK_LABELS[kind]
-        const describe = DATA_BLOCK_DESCRIBERS[kind]
         return ({ node, HTMLAttributes, getPos, editor }) => {
           const dom = document.createElement("div")
           applyDomAttrs(dom, HTMLAttributes)
@@ -1217,9 +1207,28 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
 
           // data 始终是最近持久值（update 时同步刷新）；Drawer 草稿以打开瞬间的它为种子。
           let data = attrString(node.attrs["data"], DATA_BLOCK_DEFAULTS[kind])
-          meta.textContent = describe(data)
+          let drawingPreview: SVGSVGElement | undefined
+          const drawPreview = () => {
+            if (kind === "card") {
+              const parsed = parseCardPayload(data)
+              meta.textContent = parsed.ok ? `${parsed.value.cards.length} 张卡片` : "数据无效"
+              return
+            }
+            const result = renderDrawingPreview(dom.ownerDocument, data)
+            meta.textContent = result.description
+            drawingPreview?.remove()
+            drawingPreview = result.svg
+            if (drawingPreview) preview.append(drawingPreview)
+          }
+          drawPreview()
 
           preview.addEventListener("click", () => {
+            if (kind === "drawing") {
+              const pos = getPos()
+              const id: unknown = typeof pos === "number" && editor.state.doc.nodeAt(pos)?.attrs["nodeId"]
+              if (typeof id === "string") requestDrawingOpen(editor, id, preview)
+              return
+            }
             const bridge = hnnDataEditorBridges.get(editor)
             if (!bridge) return
             preview.setAttribute("aria-expanded", "true")
@@ -1257,8 +1266,11 @@ function buildHnnExtensions(includeUndoRedo: boolean, pictureResolution?: HnnPic
             dom,
             update(updatedNode) {
               if (updatedNode.type !== node.type) return false
-              data = attrString(updatedNode.attrs["data"], DATA_BLOCK_DEFAULTS[kind])
-              meta.textContent = describe(data)
+              const next = attrString(updatedNode.attrs["data"], DATA_BLOCK_DEFAULTS[kind])
+              if (data !== next) {
+                data = next
+                drawPreview()
+              }
               return true
             },
             // 预览按钮事件自管；点击块体其余部分交给 PM 产生 NodeSelection。

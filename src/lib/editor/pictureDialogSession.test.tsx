@@ -59,7 +59,7 @@ function mount(upload: NonNullable<NoteDocumentProviderProps["onPictureUpload"]>
   const openDialog = (id: string, index: number) => {
     const root = pane(id)
     openMenu(id, index)
-    fireEvent.click(within(root).getByText("下一行"))
+    fireEvent.click(within(root).getByText("添加"))
     fireEvent.click(within(root).getByText("图像"))
   }
   const confirm = async () => {
@@ -85,7 +85,7 @@ describe("共享会话图像模态框", () => {
     expect(Array.from(view.pane("b").querySelectorAll(".tiptap p"), (node) => node.textContent)).toEqual(["b", "a"])
 
     view.openMenu("b", 1)
-    fireEvent.click(within(view.pane("b")).getByText("下一行"))
+    fireEvent.click(within(view.pane("b")).getByText("添加"))
     expect(within(view.pane("b")).getByText("图像")).toHaveProperty("disabled", true)
     fireEvent.keyDown(view.pane("b").querySelector(".hn-editor-menu")!, { key: "Escape" })
 

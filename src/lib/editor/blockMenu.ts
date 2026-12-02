@@ -10,7 +10,7 @@
  *   块重排通道（D9）。
  * - 文本块互转保留无损校验；复合块转文本块显式展平为正文纯文本（有损提示），
  *   引用目标无损包裹原块。所有转换走预算化事务与独立撤销边界。
- * - “下一行”包含表格/公式/图像：表格和公式用预算化单事务插入当前块之后；
+ * - “添加”将表格、公式和绘图插入当前块之后；
  *   图像按 nodeId 打开确认模态框，确认后才进入统一上传通道。
  *
  * 所有变更都在激活瞬间重新解析 getPos 与当前文档：菜单打开期间的外部文档变化
@@ -31,6 +31,9 @@ import { reorderTopLevelBlock } from "./blockReorder"
 import { CONVERSION_TARGETS, TEXT_BLOCK_TYPES, isLosslessConversion } from "./blockConversion"
 import { openBlockDelete } from "./blockDelete"
 import { isList, listConversionItems } from "./listCommands"
+import { createHnnNodeId } from "../hnn/nodeId"
+import { HNN_DRAWING_EMPTY_DATA } from "../hnn/drawingPayload"
+import { openDrawingAt } from "./drawingEdit"
 
 // 注入严格 HNN 编码器：见 budgetedTransaction 文件头“模块加载环”。blockMenu 不在
 // extensions 的静态加载链上（extensions → tableEdgeControls），因此可安全 import codec，
@@ -187,6 +190,29 @@ export function getBlockCommands(editor: Editor, getPos: () => number | undefine
       }
     }
   })
+  const canConvertDrawing = TEXT_BLOCK_TYPES.has(initial.node.type.name)
+  const requiresDrawingConfirmation = initial.node.content.size > 0
+  const createDrawing = (convert: boolean) => {
+    const block = resolveBlock()
+    const type = editor.schema.nodes["drawing"]
+    if (!block || !type) return
+    if (convert && (!canConvertDrawing || !block.node.eq(initial.node))) return
+    const pos = convert ? block.pos : block.pos + block.node.nodeSize
+    const end = block.pos + block.node.nodeSize
+    const drawing = type.create({ nodeId: createHnnNodeId(), data: HNN_DRAWING_EMPTY_DATA })
+    const transaction = editor.state.tr.replaceWith(pos, end, drawing)
+    if (commitBudgetedTransaction(editor, transaction)) openDrawingAt(editor, pos)
+  }
+  conversionItems.push({
+    label: "转换为绘图",
+    disabled: !canConvertDrawing,
+    disabledReason: "该块结构无法安全转换为绘图",
+    ...(requiresDrawingConfirmation ? {
+      description: "转换会丢弃当前块的内容",
+      confirmLabel: "确认丢弃内容并转换为绘图"
+    } : {}),
+    onActivate: () => createDrawing(true)
+  })
   conversionItems.push(...listItems.filter(item => item.label !== "转换为正文"))
   // A handle anchors every direct item: there is no preceding item for sinking.
   // Lifting the whole top-level container is the same lossless unwrap operation.
@@ -231,6 +257,10 @@ export function getBlockCommands(editor: Editor, getPos: () => number | undefine
       }
     },
     {
+      label: "绘图",
+      onActivate: () => createDrawing(false)
+    },
+    {
       label: "图像",
       disabled: !capabilities.canUploadPicture(),
       disabledReason: "宿主未提供图片上传能力",
@@ -258,7 +288,7 @@ export function openBlockMenu(options: OpenBlockMenuOptions): AnchoredMenuHandle
       label: "转换为",
       children: commands.conversionItems
     }, "divider", {
-      label: "下一行",
+      label: "添加",
       children: commands.insertItems
     }, "divider", {
       label: "删除",

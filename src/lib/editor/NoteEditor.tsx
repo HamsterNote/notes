@@ -4,6 +4,8 @@ import { decodeHnn, encodeHnn, type HnnDocument } from "../hnn/codec"
 import { isSafeHnnUrl } from "../hnn/urlPolicy"
 import { Button, Loading } from "@hamster-note/components"
 import { HnnDataDrawer } from "./HnnDataDrawer"
+import { NoteDrawingEditor } from "./NoteDrawingEditor"
+import type { NoteDrawingOpen } from "./drawingEdit"
 import { NotesTheme } from "./NotesTheme"
 import { HostReferenceUI } from "./HostReferenceUI"
 import type { HostReferenceInstaller } from "./hostReferences"
@@ -30,6 +32,7 @@ import type {
 export type NoteEditorProps = EditorSessionOptions & Readonly<{
   /** 显式主题只切换 hn-* token 修饰类，不进入会话或保存语义；缺省为 light。 */
   theme?: "light" | "dark"
+  onDrawingOpen?: NoteDrawingOpen
   /**
    * Markdown 显式导出回调（任务 7.6）。缺省不呈现导出入口，默认保存始终为 HNN；
    * 导出仅在用户显式点击并经降级诊断确认后调用。
@@ -47,6 +50,7 @@ type VerifiedInitial = Readonly<{
 
 type AcceptedInitial = VerifiedInitial & Readonly<{
   onSave: NoteSave | undefined
+  onDrawingOpen: NoteDrawingOpen | undefined
   onChange: EditorSessionOptions["onChange"]
   onPictureUpload: EditorSessionOptions["onPictureUpload"]
   onPictureResolve: EditorSessionOptions["onPictureResolve"]
@@ -130,6 +134,7 @@ type InitialValidatorProps = Readonly<{
   initialDocument: unknown
   initialRevision?: string
   onSave: NoteSave | undefined
+  onDrawingOpen: NoteDrawingOpen | undefined
   onChange: EditorSessionOptions["onChange"]
   onPictureUpload: EditorSessionOptions["onPictureUpload"]
   onPictureResolve: EditorSessionOptions["onPictureResolve"]
@@ -150,6 +155,7 @@ function InitialValidator(props: InitialValidatorProps) {
     // decode + encode 后再 clone，候选 props 不可能在会话创建前篡改已验证内容。
     document: deepFreeze(structuredClone(encodeHnn(decodeHnn(props.initialDocument)))),
     onSave: props.onSave,
+    onDrawingOpen: props.onDrawingOpen,
     onChange: props.onChange,
     onPictureUpload: props.onPictureUpload,
     onPictureResolve: props.onPictureResolve,
@@ -410,6 +416,7 @@ function NoteEditorSession(props: NoteEditorProps) {
         initialDocument={props.initialDocument}
         {...(props.initialRevision === undefined ? {} : { initialRevision: props.initialRevision })}
         onSave={props.onSave}
+        onDrawingOpen={props.onDrawingOpen}
         onChange={props.onChange}
         onPictureUpload={props.onPictureUpload}
         onPictureResolve={props.onPictureResolve}
@@ -456,7 +463,7 @@ function NoteEditorSession(props: NoteEditorProps) {
           installer={referencesInstaller}
         />
       )}
-      {/* card/drawing 底部 Drawer（portal 到 body）。key 与 editor 取自同一原子挂载态：
+      {/* 卡片底部 Drawer（portal 到 body）。key 与 editor 取自同一原子挂载态：
           会话切换 A→B 时 React 按 key remount，A 的 portal/草稿/request/anchor 随卸载整体
           丢弃（不提交、不触发旧保存、焦点不还旧 anchor），B 再以全新状态注册自己的 bridge。 */}
       {mounted && (
@@ -466,6 +473,12 @@ function NoteEditorSession(props: NoteEditorProps) {
           theme={themeName}
         />
       )}
+      {mounted && <NoteDrawingEditor key={`drawing:${mounted.sessionKey}`}
+        editor={mounted.session.editor} theme={themeName}
+        persistent={!!(mounted.sessionKey === sessionKey ? props.onSave : acceptedInitial?.onSave)}
+        onOpen={mounted.sessionKey === sessionKey ? props.onDrawingOpen : acceptedInitial?.onDrawingOpen}
+        submit={(target, data) => mounted.session.submitDrawing(target, data, !!callbacks.current.onSave)}
+      />}
       {mounted && (
         <div className="hn-editor-session-actions">
           <SessionSaveStatus key={`save:${mounted.sessionKey}`} session={mounted.session} theme={themeName} />

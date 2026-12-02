@@ -351,7 +351,7 @@ describe("7.5 基线：表格控件语言（DESIGN.md §10 边界 + 与焦点行
 })
 
 describe("7.5 基线：Drawer 60vh 与组件库 token 映射", () => {
-  it("card/drawing 与 Markdown 导出 Drawer 都是 bottom 60vh", () => {
+  it("卡片与 Markdown 导出 Drawer 都是 bottom 60vh", () => {
     expect(drawerSource).toContain('"--hn-drawer-size": "60vh"')
     expect(exportSource).toContain('"--hn-drawer-size": "60vh"')
   })
