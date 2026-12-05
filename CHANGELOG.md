@@ -12,6 +12,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- HAM-459：笔记底栏改用 components 默认工具栏样式，并由宿主 ThemeProvider 控制亮暗与 accent。
+
 ### Added
 - `NoteEditorView` 支持宿主注入有序文件列表、当前项、栏身份、忙碌状态与异步选择/移除回调；文件按钮位于撤销/重做之后，未注入列表时保留旧工具且不显示入口。
 - `NoteEditorView` 支持可选分栏布局：复用 painting 的 `ToolbarShell`/`ToolbarFileMenu`，按栏消费 top/bottom 安全区并为正文预留占用空间；左右分屏两栏在下，上下分屏上栏在上、下栏在下。
