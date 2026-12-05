@@ -1,5 +1,6 @@
 import { createRef, useState } from "react"
 import { createRoot } from "react-dom/client"
+import { ThemeProvider } from "@hamster-note/components/theme"
 import {
   NoteDocumentProvider,
   NoteEditorView,
@@ -51,9 +52,10 @@ export function Fixture() {
     }}>
     <button id="toggle-edge" type="button" onClick={() => setEdge(current => current === "top" ? "bottom" : "top")}>切换方向</button>
     <button id="toggle-theme" type="button" onClick={() => setTheme(t => t === "light" ? "dark" : "light")}>切换主题</button>
-    <NoteEditorView theme={theme} viewId="a" paneId="pane-a" files={items} {...(items[0] === undefined ? {} : { currentFileKey: items[0].key })}
-      onSelectFile={select} onRequestRemove={remove} {...(params.has("inline") ? {} : { layout })} />
-    {params.has("split") && <NoteEditorView viewId="b" paneId="pane-b" theme="light" files={items} onSelectFile={select} />}
+    <ThemeProvider mode={theme} accent="#356BC6"><NoteEditorView theme={theme} viewId="a" paneId="pane-a" files={items} {...(items[0] === undefined ? {} : { currentFileKey: items[0].key })}
+      onSelectFile={select} onRequestRemove={remove} {...(params.has("scroll") ? {} : { layout })} />
+    </ThemeProvider>
+    {params.has("split") && <ThemeProvider mode="light"><NoteEditorView viewId="b" paneId="pane-b" theme="light" files={items} onSelectFile={select} /></ThemeProvider>}
   </NoteDocumentProvider>
 }
 

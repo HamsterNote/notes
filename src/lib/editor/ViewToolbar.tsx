@@ -57,13 +57,6 @@ export function ViewToolbar({
     ...(onSelectFile === undefined ? {} : { onSelectFile }),
     ...(onRequestRemove === undefined ? {} : { onRequestRemove })
   }
-  // painting 0.8.4 hardcodes shell colors inline. Its toolbarProps.style is the
-  // supported override; the panel stays in this DOM subtree (no body portal).
-  const toolbarProps = { style: {
-    background: "var(--hn-surface)",
-    color: "var(--hn-text)",
-    borderColor: "var(--hn-text-muted)"
-  } }
   const controls = (
     <>
       <Button variant="ghost" size="small" aria-label="撤销" title="撤销" disabled={locked} onClick={onUndo}>
@@ -79,21 +72,17 @@ export function ViewToolbar({
       <span role="status">{status}</span>
     </>
   )
-  if (!layout) {
-    // Legacy hosts keep an in-flow control row; only its shell styling changes.
-    return <ToolbarShell className="hn-view-toolbar" toolbarProps={toolbarProps} placement="inline" label="笔记工具">{controls}</ToolbarShell>
-  }
-  const bounds = layout.bounds
+  const bounds = layout?.bounds
   const layerStyle: CSSProperties = bounds
     ? { position: "fixed", left: bounds.left, top: bounds.top, width: bounds.width, height: bounds.height }
-    : { position: "fixed", inset: 0 }
+    : layout
+      ? { position: "fixed", inset: 0 }
+      : { position: "sticky", bottom: 0, height: 0 }
   return (
     <div data-pane-toolbar-boundary style={{ ...layerStyle, pointerEvents: "none", zIndex: 30 }}>
       <ToolbarShell
-        className="hn-view-toolbar"
-        toolbarProps={toolbarProps}
         placement="floating"
-        layout={layout}
+        {...(layout ? { layout } : {})}
         label="笔记工具"
         onOccupiedSpaceChange={onOccupiedSpaceChange}
       >
