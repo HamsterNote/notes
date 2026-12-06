@@ -465,17 +465,17 @@
   resolved "https://registry.yarnpkg.com/@hamster-note/components/-/components-0.3.0.tgz#b97c23ab736e802f5650b8037d84ef7a649d5e96"
   integrity sha512-ck1BWwcwtASY/uMrKZYmhCaa9hGyYPPFptjeRg8hvzFx1Qu7qdmLpnGmKFzhmiEMP2Qfb18L8xWa8hHLdR/91Q==
 
-"@hamster-note/components@0.4.0-beta.0":
-  version "0.4.0-beta.0"
-  resolved "https://registry.npmjs.org/@hamster-note/components/-/components-0.4.0-beta.0.tgz#0ae578842035184850c3397fdf7b4519808b0392"
-  integrity sha512-PVlGc9WwkzPoXICilffOiaIqGhENhqXpPDnHvHOVVo7G+0vyEmrW4z6BgvEF8voXX/w5SfILXkHtPUdDJTZz5w==
+"@hamster-note/components@0.4.0-beta.1":
+  version "0.4.0-beta.1"
+  resolved "https://registry.npmjs.org/@hamster-note/components/-/components-0.4.0-beta.1.tgz#ca6e7d2ea0f3f94e32b159c6fb01fe835aae96dc"
+  integrity sha512-1IIlZzHa8YZlGwqkR/mHRWlqbejhLPqXt8YsOTVnV3sHAyfy5p/u5/XHy7F173u7sL5bWdGNeqxNaK4XyvmMPw==
 
-"@hamster-note/painting-toolbar@npm:@hamster-note/painting@0.9.0":
-  version "0.9.0"
-  resolved "https://registry.npmjs.org/@hamster-note/painting/-/painting-0.9.0.tgz#63c7022e8590da568991b184117ea26bad40242b"
-  integrity sha512-1jtGhoRHX321w4I+jPllX2RfdieRkoVnZHMmFbPoQRzbTbMuPZ3CNxpwECwS1uK/j0t/BSAsqJrCypoMr24mFA==
+"@hamster-note/painting-toolbar@npm:@hamster-note/painting@0.9.4-ham459.0":
+  version "0.9.4-ham459.0"
+  resolved "https://registry.npmjs.org/@hamster-note/painting/-/painting-0.9.4-ham459.0.tgz#9ac931e873f9297494001b274334f4ddb720ea33"
+  integrity sha512-kXJ/REytuiqZBhGeBCvzXFc59TZlF/jc+iAw5KEmKaybSOrbHZJ205xCw6xD1YaLwBMvt8FppaAwRIXDkYInIw==
   dependencies:
-    "@hamster-note/components" "0.3.0"
+    "@hamster-note/components" "0.4.0-beta.1"
     perfect-freehand "1.2.3"
     polyclip-ts "0.16.8"
     robust-predicates "2.0.4"

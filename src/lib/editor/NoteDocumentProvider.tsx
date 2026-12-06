@@ -107,7 +107,7 @@ export function NoteEditorView({
       const href = anchor?.getAttribute("href")
       if (href?.startsWith("hnmagic:") && isSafeHnnUrl(href)) event.preventDefault()
     }}>
-    <div style={layout ? { boxSizing: "border-box", paddingTop: occupied.top, paddingBottom: occupied.bottom } : undefined}>
+    <div style={{ boxSizing: "border-box", paddingTop: occupied.top, paddingBottom: occupied.bottom > 0 ? occupied.bottom + 8 : 0 }}>
       <NotesTheme mode={theme}>
         <div inert={locked}>
           <EditorContent editor={record?.editor ?? null} />
@@ -119,8 +119,17 @@ export function NoteEditorView({
           {...(pictureDialog?.uploadId ? { excludeUploadId: pictureDialog.uploadId } : {})} />}
       </NotesTheme>
     </div>
-    {record && session && <NotesTheme mode={theme}>
-      <HnnDataDrawer editor={record.editor} theme={theme} coordinator={bridge} inputFrozen={state?.inputFrozen ?? false} />
+    {record && session && <>
+      <NotesTheme mode={theme}>
+        <HnnDataDrawer editor={record.editor} theme={theme} coordinator={bridge} inputFrozen={state?.inputFrozen ?? false} />
+        {pictureDialog && record.pictureUpload && <PictureUploadDialog
+          installer={record.pictureUpload}
+          anchor={pictureDialog.anchor}
+          {...(pictureDialog.uploadId ? { uploadId: pictureDialog.uploadId } : {})}
+          onConfirm={(file) => session.confirmPictureDialog(viewId, file)}
+          onClose={() => session.closePictureDialog(viewId)}
+        />}
+      </NotesTheme>
       <ViewToolbar
         files={files}
         currentFileKey={currentFileKey}
@@ -140,13 +149,6 @@ export function NoteEditorView({
         onOccupiedSpaceChange={(space) => setOccupied((current) =>
           current.top === space.top && current.bottom === space.bottom ? current : space)}
       />
-      {pictureDialog && record.pictureUpload && <PictureUploadDialog
-        installer={record.pictureUpload}
-        anchor={pictureDialog.anchor}
-        {...(pictureDialog.uploadId ? { uploadId: pictureDialog.uploadId } : {})}
-        onConfirm={(file) => session.confirmPictureDialog(viewId, file)}
-        onClose={() => session.closePictureDialog(viewId)}
-      />}
-    </NotesTheme>}
+    </>}
   </div>
 }

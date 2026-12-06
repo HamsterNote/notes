@@ -1656,32 +1656,6 @@
   outline-offset: 2px;
 }
 
-/* painting-toolbar uses literal colors, including inline shell colors.
- * Panels render under this per-view shell; specificity beats injected vendor CSS. */
-.hn-editor .hn-view-toolbar .hn-pane-panel {
-  background: var(--hn-bg);
-  color: var(--hn-text);
-  border-color: var(--hn-text-muted);
-}
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):hover:enabled,
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):active:enabled {
-  background: var(--hn-surface-hover);
-}
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button[aria-checked="true"],
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button[aria-checked="true"]:hover:enabled,
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button[aria-checked="true"]:active:enabled {
-  background: var(--hn-text);
-  color: var(--hn-bg);
-}
-.hn-editor .hn-view-toolbar .hn-pane-toolbar button:not(.hn-button):disabled {
-  color: var(--hn-text-muted);
-}
-.hn-editor .hn-view-toolbar .hn-pane-toolbar :is(button:not(.hn-button), input, select):focus-visible {
-  outline: 2px solid var(--hn-text);
-  outline-offset: -2px;
-}
-.hn-editor .hn-view-toolbar [role="status"] { color: var(--hn-text-soft); }
-
 .hn-editor-slash-menu { background: var(--hn-bg); color: var(--hn-text); border: 1px solid var(--hn-text-muted); position: fixed; z-index: 70; min-width: 180px; max-width: calc(100vw - 16px); overflow-y: auto; }
 .hn-editor-slash-menu [role="option"] { display: block; width: 100%; border: 0; background: transparent; color: var(--hn-text); text-align: left; padding: 8px 12px; font: inherit; }
 .hn-editor-slash-menu [aria-selected="true"] { background: var(--hn-surface-hover); outline: 2px solid var(--hn-text); outline-offset: -2px; }
