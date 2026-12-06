@@ -1,6 +1,6 @@
 {
   "name": "@hamster-note/notes",
-  "version": "3.7.0",
+  "version": "3.7.1-ham459.0",
   "description": "React components for note content rendering and presentation.",
   "type": "module",
   "license": "MIT",
@@ -100,10 +100,10 @@
     "vite": "^7.0.4",
     "vite-plugin-dts": "^4.5.4",
     "vitest": "^4.0.10",
-    "@hamster-note/painting-toolbar": "npm:@hamster-note/painting@0.9.0"
+    "@hamster-note/painting-toolbar": "npm:@hamster-note/painting@0.9.4-ham459.0"
   },
   "dependencies": {
-    "@hamster-note/components": "0.4.0-beta.0",
+    "@hamster-note/components": "0.4.0-beta.1",
     "@tiptap/core": "3.31.3",
     "@tiptap/extension-list": "3.31.3",
     "@tiptap/extension-table": "3.31.3",

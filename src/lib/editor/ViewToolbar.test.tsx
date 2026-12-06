@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { createRef } from "react"
+import { ThemeProvider } from "@hamster-note/components/theme"
 import { cleanup, fireEvent, render, waitFor, within } from "@testing-library/react"
 import { afterEach, describe, expect, it, vi, type Mock } from "vitest"
 import {
@@ -103,7 +104,7 @@ describe("notes per-view toolbar", () => {
     expect(topShell.getAttribute("data-toolbar-edge")).toBe("top")
     expect(topShell.style.top).toBe("16px")
     expect(bottomShell.getAttribute("data-toolbar-edge")).toBe("bottom")
-    expect(bottomShell.style.bottom).toBe("50px")
+    expect(bottomShell.style.bottom).toBe("42px")
 
     const editorA = h.view("a").querySelector(".tiptap")
     const editorB = h.view("b").querySelector(".tiptap")
@@ -119,15 +120,18 @@ describe("notes per-view toolbar", () => {
   })
 })
 
-it("uses a per-view shell override and keeps file panels inside the initiating theme subtree", () => {
-  const h = mount(<>
+it("inherits the host theme and keeps file panels inside the initiating view", () => {
+  const h = mount(<ThemeProvider mode="dark" accent="#127D72">
     <NoteEditorView viewId="a" paneId="a" theme="dark" files={files} layout={bottom()} />
     <NoteEditorView viewId="b" paneId="b" theme="light" files={files} />
-  </>)
+  </ThemeProvider>)
   for (const id of ["a", "b"]) {
     const toolbar = h.view(id).querySelector<HTMLElement>('[role="toolbar"]')!
-    expect(toolbar.style.background).toBe("var(--hn-surface)")
-    expect(toolbar.style.color).toBe("var(--hn-text)")
+    expect(toolbar.classList.contains("hn-toolbar--strip")).toBe(true)
+    expect(toolbar.closest("[data-toolbar-placement]")?.getAttribute("data-toolbar-placement")).toBe("floating")
+    expect(toolbar.style.background).toBe("")
+    expect(toolbar.style.color).toBe("")
+    expect(toolbar.closest(".hn-theme")?.getAttribute("data-mode")).toBe("dark")
     fireEvent.click(within(h.view(id)).getByLabelText("文件"))
     expect(h.view(id).querySelector('[role="menu"]')).not.toBeNull()
     fireEvent.keyDown(within(h.view(id)).getByRole("menu"), { key: "Escape" })

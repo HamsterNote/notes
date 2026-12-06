@@ -140,6 +140,6 @@ export type NoteEditorViewProps = {
   busy?: boolean
   onSelectFile?: (request: NoteFileRequest) => Promise<NoteFileRequestResult>
   onRequestRemove?: (request: NoteFileRequest) => Promise<NoteFileRequestResult>
-  /** Omit for legacy inline controls; provided layout switches to the per-pane floating bar. */
+  /** Floating toolbar geometry. Omit to anchor it to the editor's scroll area. */
   layout?: NotePaneToolbarLayout
 }
