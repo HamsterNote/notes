@@ -469,12 +469,12 @@
   version "0.4.0-beta.1"
   resolved "https://registry.npmjs.org/@hamster-note/components/-/components-0.4.0-beta.1.tgz#ca6e7d2ea0f3f94e32b159c6fb01fe835aae96dc"
 
-"@hamster-note/painting-toolbar@npm:@hamster-note/painting@0.9.0":
-  version "0.9.0"
-  resolved "https://registry.npmjs.org/@hamster-note/painting/-/painting-0.9.0.tgz#63c7022e8590da568991b184117ea26bad40242b"
-  integrity sha512-1jtGhoRHX321w4I+jPllX2RfdieRkoVnZHMmFbPoQRzbTbMuPZ3CNxpwECwS1uK/j0t/BSAsqJrCypoMr24mFA==
+"@hamster-note/painting-toolbar@npm:@hamster-note/painting@0.9.4-ham459.0":
+  version "0.9.4-ham459.0"
+  resolved "https://registry.npmjs.org/@hamster-note/painting/-/painting-0.9.4-ham459.0.tgz#9ac931e873f9297494001b274334f4ddb720ea33"
+  integrity sha512-kXJ/REytuiqZBhGeBCvzXFc59TZlF/jc+iAw5KEmKaybSOrbHZJ205xCw6xD1YaLwBMvt8FppaAwRIXDkYInIw==
   dependencies:
-    "@hamster-note/components" "0.3.0"
+    "@hamster-note/components" "0.4.0-beta.1"
     perfect-freehand "1.2.3"
     polyclip-ts "0.16.8"
     robust-predicates "2.0.4"
