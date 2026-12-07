@@ -259,7 +259,7 @@ try {
 }
 ```
 
-- 完整 HNN v1 外壳的 UTF-8 编码上限为 **512 KiB**；此外还受树深度、节点总数、单 attr 大小等限制。
+- 完整 HNN v1 外壳的 UTF-8 编码上限为 **8 MiB**；此外还受树深度、节点总数、单 attr 大小等限制。
 - 遇到未知 `schemaVersion`、未知节点类型、未知 mark、非法 attrs 或不满足 schema 的结构，一律抛出 `HnnCodecError`，**不提供降级或静默覆盖**；失败时不产生可保存的替代文档，原文保持不变。
 
 ### Markdown 导入 / 导出

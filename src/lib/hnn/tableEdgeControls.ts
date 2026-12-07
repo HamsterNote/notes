@@ -254,7 +254,7 @@ export function installTableEdgeControls(options: TableEdgeControlsOptions): Tab
   /**
    * 结构命令统一入口：先用 captureChainTransaction 捕获候选事务（绝不 run() 写入
    * live editor），再交给 commitBudgetedTransaction 补齐新节点 nodeId、对最终候选
-   * 整文档 encodeHnn 预检（节点总数/表格几何/512KiB 外壳）——只有通过才 closeHistory
+   * 整文档 encodeHnn 预检（节点总数/表格几何/HNN 外壳）——只有通过才 closeHistory
    * 后 dispatch 并补历史栅栏。失败返回 false 且 doc/selection/history/dirty 零变化。
    */
   const commitStructure = (build: (chain: ChainedCommands) => ChainedCommands): boolean => {

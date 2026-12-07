@@ -1,4 +1,8 @@
 import { describe, expect, it } from "vitest"
+import { HNN_LIMITS } from "./limits"
+import { decodeHnn, encodeHnn } from "./codec"
+import { exportMarkdown, importMarkdown } from "./markdown"
+import { jsonStringBytes } from "./stringBytes"
 
 import {
   HNN_DRAWING_EMPTY_DATA,
@@ -40,6 +44,50 @@ describe("HNN drawing payload", () => {
       value: "{\"strokes\":[{\"schemaVersion\":2,\"id\":\"stroke-1\",\"points\":[{\"x\":10,\"y\":20,\"pressure\":0.5}],\"strokeColor\":\"#112233\",\"strokeWidth\":2,\"tool\":\"pen\"}],\"schemaVersion\":2}"
     })
     expect(input).toEqual(drawing())
+  })
+
+  it("完整保存超过旧每笔和整幅点数上限的原始坐标与笔压", () => {
+    const points = Array.from({ length: 2_100 }, (_, index) => ({
+      x: Math.sin(index / 22) * 130,
+      y: Math.cos(index / 31) * 90,
+      pressure: 0.18 + (index % 70) / 100
+    }))
+    const stroke = { ...drawing().strokes[0], points }
+    const result = serializeDrawingPayload({ schemaVersion: 2, strokes: [stroke] })
+    if (!result.ok) throw new Error(result.error.message)
+    expect(jsonStringBytes(result.value)).toBeGreaterThan(8192)
+
+    const shell = encodeHnn({
+      type: "doc",
+      content: [{
+        type: "drawing",
+        attrs: { nodeId: "123e4567-e89b-42d3-a456-426614174000", data: result.value }
+      }]
+    })
+    expect(encodeHnn(decodeHnn(shell))).toEqual(shell)
+    const imported = importMarkdown(exportMarkdown(shell).markdown)
+    if (!imported.document) throw new Error(JSON.stringify(imported.diagnostics))
+    expect(decodeHnn(imported.document).firstChild?.attrs["data"]).toBe(result.value)
+
+    const reloaded = parseDrawingPayload(result.value)
+    if (!reloaded.ok) throw new Error(reloaded.error.message)
+    expect(reloaded.value.strokes).toEqual([{ ...stroke, schemaVersion: 2 }])
+  })
+
+  it("绘图恰好 1 MiB 可读，转义后多一字节报可读提示，普通属性仍受原上限限制", () => {
+    const data = HNN_DRAWING_EMPTY_DATA.padEnd(
+      HNN_LIMITS.maxDrawingAttrBytes - jsonStringBytes(HNN_DRAWING_EMPTY_DATA) + HNN_DRAWING_EMPTY_DATA.length
+    )
+    expect(jsonStringBytes(data)).toBe(HNN_LIMITS.maxDrawingAttrBytes)
+    expect(parseDrawingPayload(data)).toMatchObject({ ok: true })
+    expect(parseDrawingPayload(data + " ")).toMatchObject({
+      ok: false,
+      error: { code: "attr-json-too-large", message: "这幅画太大，保存失败" }
+    })
+    const attrs = { nodeId: "123e4567-e89b-42d3-a456-426614174000", data }
+    const doc = { type: "doc", content: [{ type: "drawing", attrs }] }
+    expect(() => encodeHnn(decodeHnn(encodeHnn(doc)))).not.toThrow()
+    expect(() => encodeHnn({ type: "doc", content: [{ type: "card", attrs }] })).toThrow("8192")
   })
 
   it("拒绝 normalize 会静默忽略的非法 JSON/形状、未知字段、重复 id 和非有限点", () => {

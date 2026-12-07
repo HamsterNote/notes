@@ -4,7 +4,7 @@
  * budgetedTransaction（内部助手）回归：
  * - 未注入严格编码器时 fail-closed：任何正常候选也返回 null、零 dispatch；
  * - 注入真实 encodeHnn 后：补齐合法唯一 nodeId、原合法 ID 保留；合法候选通过；
- *   非法 attrs / 非首子分支深度 / 表格布局 / 节点数 / 512KiB 外壳均被 encodeHnn 拒绝；
+ *   非法 attrs / 非首子分支深度 / 表格布局 / 节点数 / HNN 外壳均被 encodeHnn 拒绝；
  * - captureChainTransaction：命令链 run() 返回 false（即使 tr 已被部分写入）一律 null，
  *   零 dispatch；commit 对 no-op/超预算候选零 dispatch。
  *
@@ -144,11 +144,10 @@ describe("注入严格 encodeHnn 后", () => {
     expect(normalizeBudgetedCandidate(hnnSchema, trFor({ type: "doc", content }))).toBeNull()
   })
 
-  it("最终候选超过 512 KiB 外壳上限时返回 null", () => {
-    // 单文本节点受 maxAttrBytes(8192) 限制，因此用多个大文本段落累积越过 512 KiB。
-    const content = Array.from({ length: 66 }, () => ({
-      type: "paragraph",
-      content: [{ type: "text", text: "x".repeat(8000) }]
+  it("最终候选超过 8 MiB 外壳上限时返回 null", () => {
+    const content = Array.from({ length: 8 }, () => ({
+      type: "drawing",
+      attrs: { data: "x".repeat(HNN_LIMITS.maxDrawingAttrBytes - 2) }
     }))
     expect(normalizeBudgetedCandidate(hnnSchema, trFor({ type: "doc", content }))).toBeNull()
   })

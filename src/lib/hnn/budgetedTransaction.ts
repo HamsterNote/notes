@@ -5,7 +5,7 @@
  * 必须完成两件事：
  * 1. 为新产生的持久节点补齐合法唯一 nodeId（命令产生的新行/列/单元格/表格默认
  *    nodeId 为空，真实 dispatch 后由 nodeId 插件补，但预检必须在补之前完成）；
- * 2. 对最终候选整文档跑严格 encodeHnn 预检（节点总数、表格几何、512 KiB 外壳预算、
+ * 2. 对最终候选整文档跑严格 encodeHnn 预检（节点总数、表格几何、HNN 外壳预算、
  *    深度、attrs/marks/URL 等全部 codec 规则）。
  *
  * 失败语义：全部预检只在 isolated EditorState 上计算、绝不 applyTransaction 到 live

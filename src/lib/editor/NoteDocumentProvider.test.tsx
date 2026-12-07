@@ -324,9 +324,12 @@ describe("formal card/drawing drafts", () => {
     expect(within(document.body).queryByRole("dialog", { name: "全屏绘图" })).toBeNull()
     expect(h.container.querySelector(".hn-editor-data-drawer--drawing")).toBeNull()
     expect(await controls.submit("wrong-revision", target.data)).toMatchObject({ kind: "failed", reason: "conflict" })
-    const oversized = JSON.stringify({ strokes: Array.from({ length: 129 }, (_, i) => ({ id: String(i), tool: "line", points: [] })) })
+    const oversized = JSON.stringify({ strokes: [{
+      id: "long-stroke", tool: "pen",
+      points: Array.from({ length: 30_000 }, (_, index) => ({ x: index / 31, y: index / 57 }))
+    }] })
     await act(async () => {
-      expect(await controls.submit(target.revision, oversized)).toMatchObject({ kind: "failed", reason: "invalid" })
+      expect(await controls.submit(target.revision, oversized)).toMatchObject({ kind: "failed", reason: "invalid", message: "这幅画太大，保存失败" })
     })
     expect(h.props.onSave).not.toHaveBeenCalled()
     const lastHandle = h.area().querySelectorAll<HTMLElement>("[data-drag-handle]")[1]!

@@ -6,6 +6,7 @@ import { createEditorSession, type EditorSession } from "./session"
 import { normalizeInitialHnnContent } from "../hnn/nodeId"
 import { commitBudgetedTransaction } from "../hnn/budgetedTransaction"
 import { HNN_LIMITS } from "../hnn/limits"
+import { shellBudgetDrawings } from "../../test/shellBudgetFixture"
 import { encodeHnn } from "../hnn/codec"
 import { DocumentSession } from "./documentSession"
 
@@ -149,11 +150,11 @@ it("1.13 full node budget retains literal > space without adding a quote", () =>
   expect(s.editor.view.dom.querySelector("blockquote")).toBeNull()
   expect(() => encodeHnn(s.editor.state.doc)).not.toThrow()
 }, 20000)
-it("1.13 shell budget rejects wrapping atomically while literal input fits", () => {
-  const raw = normalizeInitialHnnContent({ type: "doc", content: [p(">tail"), ...Array.from({ length: 65 }, () => p("x"))] })
+it("1.13 shell budget rejects wrapping atomically while literal input fits", { timeout: 30_000 }, () => {
+  const raw = normalizeInitialHnnContent({ type: "doc", content: [p(">tail"), ...Array.from({ length: 140 }, () => p("x")), ...shellBudgetDrawings()] })
   const shell = { schemaVersion: 1, data: raw }
   let remaining = HNN_LIMITS.maxShellBytes - new TextEncoder().encode(JSON.stringify(shell)).length - 40
-  for (const node of (raw["content"] as { content: { text: string }[] }[]).slice(1)) {
+  for (const node of (raw["content"] as { content: { text: string }[] }[]).slice(1, 141)) {
     const count = Math.min(remaining, 8000)
     node.content[0]!.text += "a".repeat(count); remaining -= count
   }

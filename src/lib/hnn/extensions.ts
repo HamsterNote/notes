@@ -16,7 +16,7 @@ import { deriveHnnDirectoryEntries } from "./directoryEntries"
 import { HNN_DRAWING_EMPTY_DATA, parseDrawingPayload } from "./drawingPayload"
 import { requestDrawingOpen } from "./drawingOpen"
 import { renderDrawingPreview } from "./drawingPreview"
-import { HNN_LIMITS } from "./limits"
+import { hnnAttrByteLimit, HNN_LIMITS } from "./limits"
 import { installTableEdgeControls } from "./tableEdgeControls"
 import { jsonStringBytes, utf8Bytes } from "./stringBytes"
 import { collectHnnNodeIds, createHnnNodeIdPlugin, HNN_NODE_ID_TYPES, normalizeInitialHnnContent } from "./nodeId"
@@ -82,7 +82,7 @@ function attrString(value: unknown, fallback: string): string {
 function clipboardString(element: HTMLElement, name: string, maxBytes: number, fallback?: string): string | false {
   const value = element.getAttribute(name)
   if (value === null) return fallback ?? false
-  if (value.trim().length === 0 || utf8Bytes(value) > maxBytes || jsonStringBytes(value) > HNN_LIMITS.maxAttrBytes) return false
+  if (value.trim().length === 0 || utf8Bytes(value) > maxBytes || jsonStringBytes(value) > Math.max(maxBytes, HNN_LIMITS.maxAttrBytes)) return false
   return value
 }
 
@@ -197,7 +197,7 @@ export function parseHnnClipboardNode(element: HTMLElement): HnnClipboardNode | 
     return src === null || alt === null || !isSafePictureUrl(src) ? null : { name: marker, attrs: { ...base, src, alt } }
   }
   if (marker === "card" || marker === "drawing") {
-    const data = required("data", HNN_LIMITS.maxAttrBytes)
+    const data = required("data", hnnAttrByteLimit(marker, "data"))
     const payload = data === null ? null : marker === "card" ? parseCardPayload(data) : parseDrawingPayload(data)
     return !payload?.ok ? null : { name: marker, attrs: { ...base, data } }
   }

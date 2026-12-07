@@ -12,7 +12,7 @@ export interface PersistedStringBudgetError {
  *
  * `rawBytes` 是 data 本身的 UTF-8 字节数；`jsonBytes` 是该 data 作为 HNN
  * attr 被 JSON.stringify 后的字节数（包含引号与转义）。两者都必须满足
- * maxAttrBytes，避免 Drawer 仅按可见字符数预检而提交一个不能编码的 HNN。
+ * 配置的字节上限，避免 Drawer 仅按可见字符数预检而提交一个不能编码的 HNN。
  */
 export interface PersistedStringBudget {
   readonly rawBytes: number
@@ -21,10 +21,9 @@ export interface PersistedStringBudget {
   readonly error?: PersistedStringBudgetError
 }
 
-export function getPersistedStringBudget(value: string): PersistedStringBudget {
+export function getPersistedStringBudget(value: string, maxBytes: number = HNN_LIMITS.maxAttrBytes): PersistedStringBudget {
   const rawBytes = utf8Bytes(value)
   const jsonBytes = jsonStringBytes(value)
-  const maxBytes = HNN_LIMITS.maxAttrBytes
 
   if (rawBytes > maxBytes) {
     return {
