@@ -21,6 +21,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Upgrade Notes
 - 构建通过 npm 别名使用 painting 0.9.0 的轻量 `/toolbar` 子路径。画板数据继续使用 painting 0.2.0 运行时。
 
+## [3.7.1] - 2026-12-07
+
+### Changed
+- HAM-454 将完整 HNN v1 外壳的 UTF-8 上限从 512 KiB 提升到 8 MiB，将绘图 `drawing.data` 的上限从 8 KiB 提升到 1 MiB，并保留原始采样。其他属性的上限仍为 8 KiB。
+- 3.7.1 可按新上限读取旧 HNN v1 文件。使用旧上限的 Notes 会拒绝超过 512 KiB 的新 HNN 外壳，或包含超过 8 KiB 的 `drawing.data` 的文件。
+
 ## [3.1.2] - 2026-10-18
 
 ### Added
