@@ -3,6 +3,7 @@ import { afterEach, expect, it, vi } from "vitest"
 import { DocumentSession } from "./documentSession"
 import { decodeHnn, encodeHnn } from "../hnn/codec"
 import { HNN_LIMITS } from "../hnn/limits"
+import { shellBudgetDrawings } from "../../test/shellBudgetFixture"
 
 const sessions: DocumentSession[] = []
 afterEach(() => { for (const session of sessions.splice(0)) session.dispose() })
@@ -16,11 +17,12 @@ const replacements = [0, 1].map(n => ({ nodeId: id(n), expectedSrc: oldSrc, src 
 /** Fill canonical ASCII text to an exact shell byte count, within per-node limits. */
 function fixture(headroom: number) {
   const canonical = encodeHnn(decodeHnn({ schemaVersion: 1, data: { type: "doc", content: [
-    ...Array.from({ length: 70 }, (_, n) => ({ type: "paragraph", attrs: { nodeId: id(n + 10) }, content: [{ type: "text", text: "x" }] })),
+    ...Array.from({ length: 140 }, (_, n) => ({ type: "paragraph", attrs: { nodeId: id(n + 10) }, content: [{ type: "text", text: "x" }] })),
+    ...shellBudgetDrawings(),
     ...replacements.map(item => ({ type: "picture", attrs: { nodeId: item.nodeId, src: oldSrc, alt: "p" } }))
   ] } }))
   let remaining = HNN_LIMITS.maxShellBytes - headroom - bytes(canonical)
-  for (const paragraph of (canonical.data["content"] as Array<{ content: Array<{ text: string }> }>).slice(0, 70)) {
+  for (const paragraph of (canonical.data["content"] as Array<{ content: Array<{ text: string }> }>).slice(0, 140)) {
     const add = Math.min(8191, remaining)
     paragraph.content[0]!.text += "x".repeat(add)
     remaining -= add
@@ -43,7 +45,7 @@ function mount(headroom: number) {
   return { session, a, b, onChange, onSave, replace }
 }
 
-it.each([0, delta])("rejects the complete over-budget batch before dispatch (headroom %i), preserving both views and observers", headroom => {
+it.each([0, delta])("rejects the complete over-budget batch before dispatch (headroom %i), preserving both views and observers", { timeout: 30_000 }, headroom => {
   const h = mount(headroom)
   const states = [h.a.editor.state, h.b.editor.state]
   const publicState = h.session.controller.getState(), usage = h.session.resourceUsage()
@@ -58,7 +60,7 @@ it.each([0, delta])("rejects the complete over-budget batch before dispatch (hea
   expect(notified).not.toHaveBeenCalled(); expect(transaction).not.toHaveBeenCalled()
 })
 
-it.each([0, 1])("accepts replacement %i alone at exactly 512 KiB, with valid encoding, save and undo/redo", async index => {
+it.each([0, 1])("accepts replacement %i alone at exactly 8 MiB, with valid encoding, save and undo/redo", { timeout: 30_000 }, async index => {
   const h = mount(delta)
   const before = h.a.editor.state.doc
   expect(h.replace([replacements[index]!])).toMatchObject({ kind: "applied" })

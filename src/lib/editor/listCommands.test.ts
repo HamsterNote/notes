@@ -9,6 +9,7 @@ import { encodeHnn } from "../hnn/codec"
 import { normalizeInitialHnnContent } from "../hnn/nodeId"
 import { getBlockCommands } from "./blockMenu"
 import { HNN_LIMITS } from "../hnn/limits"
+import { shellBudgetDrawings } from "../../test/shellBudgetFixture"
 import { hnnRuntimeSchema } from "../hnn/extensions"
 
 const p = (text = "", extra: object[] = []) => ({ type: "paragraph", ...(text || extra.length ? { content: [
@@ -333,13 +334,13 @@ describe("M1.6/1.7 guarded checkbox and commands", () => {
     expect(session.editor.state).toBe(state)
     expect(session.undo()).toBe(false)
   })
-  it("512 KiB boundary rejects both list wrapping and a checkbox that adds one byte", () => {
+  it("8 MiB boundary rejects both list wrapping and a checkbox that adds one byte", { timeout: 30_000 }, () => {
     // Fill valid short text nodes to an exact shell budget, rather than mocking the encoder.
-    const nodes = Array.from({ length: 65 }, () => p("x"))
-    const raw = normalizeInitialHnnContent({ type: "doc", content: nodes })
+    const nodes = Array.from({ length: 140 }, () => p("x"))
+    const raw = normalizeInitialHnnContent({ type: "doc", content: [...nodes, ...shellBudgetDrawings()] })
     const shell = { schemaVersion: 1, data: raw }
     const size = () => new TextEncoder().encode(JSON.stringify(shell)).length
-    const strings = (raw["content"] as { content: { text: string }[] }[]).map(node => node.content[0]!)
+    const strings = (raw["content"] as { content: { text: string }[] }[]).slice(0, nodes.length).map(node => node.content[0]!)
     let remaining = HNN_LIMITS.maxShellBytes - size() - 50
     for (const text of strings) {
       const count = Math.min(remaining, 8000)
@@ -354,9 +355,9 @@ describe("M1.6/1.7 guarded checkbox and commands", () => {
     expect(session.editor.state).toBe(before)
     expect(session.undo()).toBe(false)
 
-    const taskRaw = normalizeInitialHnnContent({ type: "doc", content: [list("taskList", [item("checked", "taskList")]), ...nodes] })
+    const taskRaw = normalizeInitialHnnContent({ type: "doc", content: [list("taskList", [item("checked", "taskList")]), ...nodes, ...shellBudgetDrawings()] })
     const taskShell = { schemaVersion: 1, data: taskRaw }
-    const taskStrings = (taskRaw["content"] as { content: { text: string }[] }[]).slice(1).map(node => node.content[0]!)
+    const taskStrings = (taskRaw["content"] as { content: { text: string }[] }[]).slice(1, nodes.length + 1).map(node => node.content[0]!)
     let fill = HNN_LIMITS.maxShellBytes - new TextEncoder().encode(JSON.stringify(taskShell)).length
     for (const text of taskStrings) {
       const count = Math.min(fill, 8000)

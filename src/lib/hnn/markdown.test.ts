@@ -95,18 +95,18 @@ function largeValidDocument(targetBytes: number) {
   const nextId = ids()
   const document = {
     type: "doc",
-    content: Array.from({ length: 64 }, () => ({
-      type: "card",
+    content: Array.from({ length: 8 }, () => ({
+      type: "drawing",
       attrs: { nodeId: nextId(), data: "" }
     }))
   }
   const shell = { schemaVersion: 1, data: document }
   let remaining =
     targetBytes - new TextEncoder().encode(JSON.stringify(shell)).byteLength
-  for (const card of document.content) {
-    const addition = Math.min(remaining, HNN_LIMITS.maxAttrBytes - 2)
-    // 反引号迫使 card 走 JSON-b64 fallback，覆盖 base64 膨胀后的总预算。
-    card.attrs.data = "`".repeat(addition)
+  for (const drawing of document.content) {
+    const addition = Math.min(remaining, HNN_LIMITS.maxDrawingAttrBytes - 2)
+    // 反引号使 drawing 走 JSON-b64 fallback，覆盖 base64 膨胀后的总预算。
+    drawing.attrs.data = "`".repeat(addition)
     remaining -= addition
   }
   expect(remaining).toBe(0)
@@ -114,6 +114,18 @@ function largeValidDocument(targetBytes: number) {
     targetBytes
   )
   return encodeHnn(document)
+}
+
+// 用八个绘图围栏填掉新增空间，使其余内容仍在旧边界附近触发各自的容量场景。
+function shellBudgetPrefix(prefix = ""): string {
+  const fenceOverhead = 90
+  const drawingBytes = 960 * 1024 - fenceOverhead
+  const drawing = [
+    prefix + "```hamster-note-drawing",
+    prefix + "x".repeat(drawingBytes),
+    prefix + "```"
+  ].join("\n")
+  return Array.from({ length: 8 }, () => drawing + "\n" + prefix.trimEnd() + "\n").join("")
 }
 
 /** 生成可被严格 codec 接受、且有足够多 JSON-b64 分片的大型节点。 */
@@ -368,25 +380,25 @@ describe("内部 Markdown codec", () => {
     }
   })
 
-  it("text 放宽原始字节计数后，JSON 转义膨胀仍计入累计 shell 并在 UUID 前拒绝", () => {
+  it("text 放宽原始字节计数后，JSON 转义膨胀仍计入累计 shell 并在 UUID 前拒绝", { timeout: 30_000 }, () => {
     const fence = jsonFenceForNode({
       type: "codeBlock",
       attrs: { language: "txt", filename: "a.txt" },
       content: [{ type: "text", text: "\\".repeat(5_000) }]
     })
     const within = imported(
-      Array.from({ length: 51 }, () => fence).join("\n\n")
+      shellBudgetPrefix() + Array.from({ length: 51 }, () => fence).join("\n\n")
     )
     expect(
       new TextEncoder().encode(JSON.stringify(within.document)).byteLength
     ).toBeLessThanOrEqual(HNN_LIMITS.maxShellBytes)
-    expect(content(within)).toHaveLength(51)
+    expect(content(within)).toHaveLength(59)
     const randomValues = vi.spyOn(globalThis.crypto, "getRandomValues")
     try {
       const over = importMarkdown(
-        Array.from({ length: 52 }, () => fence).join("\n\n")
+        shellBudgetPrefix() + Array.from({ length: 52 }, () => fence).join("\n\n")
       )
-      expect(over).toMatchObject({ failure: "input-too-large" })
+      expect("failure" in over ? over.failure : undefined).toBe("input-too-large")
       expect("document" in over).toBe(false)
       expect(randomValues).not.toHaveBeenCalled()
     } finally {
@@ -811,16 +823,15 @@ describe("内部 Markdown codec", () => {
     expect(JSON.stringify(roundtrip.document.data)).toContain(tickData)
   })
 
-  it("接近 512 KiB 的合法 HNN JSON fallback 可 export/import，不回退到旧 256 KiB 预算", () => {
+  it("8 MiB HNN JSON fallback 可完整 export/import", () => {
     const document = largeValidDocument(HNN_LIMITS.maxShellBytes)
     const exported = exportMarkdown(document)
     const result = importMarkdown(exported.markdown)
-    expect("failure" in result).toBe(false)
-    if ("failure" in result) throw new Error("expected imported document")
+    if ("failure" in result) throw new Error(JSON.stringify(result.diagnostics.slice(-2)))
     expect(dataWithoutNodeIds(result.document.data)).toEqual(
       dataWithoutNodeIds(document.data)
     )
-  }, 15_000)
+  }, 45_000)
 
   it("在 Remark/UUID 创建前拒绝五万短段落", () => {
     const result = importMarkdown(
@@ -1812,7 +1823,7 @@ describe("内部 Markdown codec", () => {
       ["resource", `{"resourceId":"${"r".repeat(257)}","name":"资源"}`, ""],
       ["math", "", "x".repeat(HNN_LIMITS.maxAttrBytes + 1)],
       ["hamster-note-card", "", "x".repeat(HNN_LIMITS.maxAttrBytes + 1)],
-      ["hamster-note-drawing", "", "x".repeat(HNN_LIMITS.maxAttrBytes + 1)]
+      ["hamster-note-drawing", "", "x".repeat(HNN_LIMITS.maxDrawingAttrBytes + 1)]
     ] as const) {
       const fence =
         metadata.length > 0
@@ -2154,9 +2165,9 @@ describe("内部 Markdown codec", () => {
     expect(() => encodeHnn(result.document.data)).not.toThrow()
   })
 
-  it("无法在 512 KiB HNN 完整保留的无效 JSON-b64 分片受控失败，不构建 fallback 文档", () => {
+  it("无法在 HNN 节点预算内完整保留的无效 JSON-b64 分片受控失败，不构建 fallback 文档", () => {
     const chunkLimit = HNN_LIMITS.maxAttrBytes - 256
-    const oversized = `${"A".repeat(300_000)}!${"A".repeat(299_999)}`
+    const oversized = `${"A".repeat(1_100_000)}!${"A".repeat(1_099_999)}`
     const chunks = Array.from(
       { length: Math.ceil(oversized.length / chunkLimit) },
       (_, index) =>
@@ -2191,7 +2202,7 @@ describe("内部 Markdown codec", () => {
       encode.mockRestore()
     }
     const maxMarkdownBytes =
-      Math.ceil(HNN_LIMITS.maxShellBytes / 3) * 4 + HNN_LIMITS.maxNodes * 128
+      Math.ceil(HNN_LIMITS.maxShellBytes / 3) * 4 + HNN_LIMITS.maxNodes * 4 * 128
     expect(
       importMarkdown("图".repeat(Math.floor(maxMarkdownBytes / 2) + 1))
     ).toMatchObject({ failure: "input-too-large" })
@@ -2248,7 +2259,7 @@ describe("内部 Markdown codec", () => {
   })
 
   it("非 JSON-b64 HN fence 的容量外局部 fallback 保留原因与同位置容量诊断", () => {
-    const body = Array.from({ length: 66 }, () => "x".repeat(8_000)).join("\n")
+    const body = Array.from({ length: 260 }, () => "x".repeat(8_000)).join("\n")
     for (const source of [
       ["```hamster-note-future", body, "```"],
       ["```math", body, "```"],
@@ -2256,7 +2267,7 @@ describe("内部 Markdown codec", () => {
       ["```math", body]
     ]) {
       const result = importMarkdown(source.join("\n"))
-      expect(result).toMatchObject({ failure: "input-too-large" })
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
       expect("document" in result).toBe(false)
       expect(
         result.diagnostics.some(
@@ -2340,14 +2351,14 @@ describe("内部 Markdown codec", () => {
     }
   })
 
-  it("普通 code 与未知 HN fence 的累计 fallback 超出 512 KiB 时保留原因并定位第二个围栏", () => {
-    const body = "x".repeat(260 * 1024)
+  it("普通 code 与未知 HN fence 的累计 fallback 超出节点预算时保留原因并定位第二个围栏", () => {
+    const body = "x".repeat(1100 * 1024)
     const result = importMarkdown(
       ["```txt", body, "```", "", "```hamster-note-future", body, "```"].join(
         "\n"
       )
     )
-    expect(result).toMatchObject({ failure: "input-too-large" })
+    expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
     expect("document" in result).toBe(false)
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({ code: "unknown-hn-fence", line: 5, column: 1 })
@@ -2401,7 +2412,7 @@ describe("内部 Markdown codec", () => {
     }
   })
 
-  it("全局计划将成功卡片、普通代码与未知 HN fallback 一并计入 shell 预算", () => {
+  it("全局计划将成功卡片、普通代码与未知 HN fallback 一并计入 shell 预算", { timeout: 30_000 }, () => {
     const randomValues = vi.spyOn(globalThis.crypto, "getRandomValues")
     try {
       const cards = Array.from({ length: 31 }, () =>
@@ -2416,9 +2427,9 @@ describe("内部 Markdown codec", () => {
         "x".repeat(140_000),
         "```"
       ].join("\n\n")
-      const result = importMarkdown(source)
-      expect(result).toMatchObject({ failure: "input-too-large" })
-      const unknownLine = cards.length * 4 + 7
+      const result = importMarkdown(shellBudgetPrefix() + source)
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
+      const unknownLine = 32 + cards.length * 4 + 7
       expect(result.diagnostics).toContainEqual(
         expect.objectContaining({
           code: "unknown-hn-fence",
@@ -2440,11 +2451,11 @@ describe("内部 Markdown codec", () => {
   })
 
   it("容量失败保留 math 的 attr-too-large 原因与同源位置", () => {
-    const body = "x".repeat(260 * 1024)
+    const body = "x".repeat(1100 * 1024)
     const result = importMarkdown(
       ["```txt", body, "```", "", "```math", body, "```"].join("\n")
     )
-    expect(result).toMatchObject({ failure: "input-too-large" })
+    expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({ code: "attr-too-large", line: 5, column: 1 })
     )
@@ -2487,11 +2498,11 @@ describe("内部 Markdown codec", () => {
   it("嵌套 math fallback 容量失败同时保留 attr 原因、实际 source 位置且不生成 UUID", () => {
     const randomValues = vi.spyOn(globalThis.crypto, "getRandomValues")
     try {
-      const body = Array.from({ length: 68 }, () => `    ${"x".repeat(8_000)}`)
+      const body = Array.from({ length: 260 }, () => `    ${"x".repeat(8_000)}`)
       const result = importMarkdown(
         ["- outer", "  - inner", "    ```math", ...body, "    ```"].join("\n")
       )
-      expect(result).toMatchObject({ failure: "input-too-large" })
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
       expect(result.diagnostics).toContainEqual(
         expect.objectContaining({ code: "attr-too-large", line: 3, column: 5 })
       )
@@ -2511,20 +2522,20 @@ describe("内部 Markdown codec", () => {
       const payload = {
         type: "blockquote",
         attrs: { nodeId: nextId(), author: null },
-        content: Array.from({ length: 63 }, () => ({
-          type: "card",
-          attrs: { nodeId: nextId(), data: "x".repeat(8_000) }
+        content: Array.from({ length: 8 }, () => ({
+          type: "drawing",
+          attrs: { nodeId: nextId(), data: "x".repeat(HNN_LIMITS.maxDrawingAttrBytes - 512) }
         }))
       }
       const source = [
-        jsonFenceChunks([base64url(JSON.stringify(payload))]),
+        jsonFenceForNode(payload),
         "",
         "```txt",
         "x".repeat(20_000),
         "```"
       ].join("\n")
       const result = importMarkdown(source)
-      expect(result).toMatchObject({ failure: "input-too-large" })
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
       expect(nodeFromJSON).not.toHaveBeenCalled()
     } finally {
       nodeFromJSON.mockRestore()
@@ -2658,19 +2669,19 @@ describe("内部 Markdown codec", () => {
     }
   })
 
-  it("65 个 card 的首次累计外壳越界指向第 261 行的实际节点", () => {
+  it("累计外壳越界指向第 65 个卡片节点", { timeout: 30_000 }, () => {
     const randomValues = vi.spyOn(globalThis.crypto, "getRandomValues")
     try {
-      // 每张卡片加上分隔空行占 4 行；预留空白使第 65 个 opening 恰好在第 261 行。
+      // 每张卡片加上分隔空行占 4 行；预留空白使第 65 个 opening 恰好在第 293 行。
       const cards = Array.from({ length: 65 }, () =>
         ["```hamster-note-card", "x".repeat(8_000), "```"].join("\n")
       )
-      const result = importMarkdown(["前", "", ...cards].join("\n\n"))
-      expect(result).toMatchObject({ failure: "input-too-large" })
+      const result = importMarkdown(shellBudgetPrefix() + ["前", "", ...cards].join("\n\n"))
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
       expect(result.diagnostics).toContainEqual(
         expect.objectContaining({
           code: "input-too-large",
-          line: 261,
+          line: 293,
           column: 1
         })
       )
@@ -2680,7 +2691,7 @@ describe("内部 Markdown codec", () => {
     }
   })
 
-  it("blockquote 中容量失败优先定位首次跨限 card，保留后续 unknown fence 诊断且不创建 UUID", () => {
+  it("blockquote 中容量失败优先定位首次跨限 card，保留后续 unknown fence 诊断且不创建 UUID", { timeout: 30_000 }, () => {
     const randomValues = vi.spyOn(globalThis.crypto, "getRandomValues")
     try {
       const cards = Array.from({ length: 66 }, () =>
@@ -2689,23 +2700,23 @@ describe("内部 Markdown codec", () => {
       const result = importMarkdown(
         // quote 内空行令所有围栏成为同一个 blockquote 的 sibling，后续 unknown
         // 诊断才能与第 65 张 card 的账本跨限事件在同一 entry 中竞争位置。
-        [...cards, "> ```hamster-note-future", "> unknown", "> ```"].join(
+        shellBudgetPrefix("> ") + [...cards, "> ```hamster-note-future", "> unknown", "> ```"].join(
           "\n>\n"
         )
       )
-      expect(result).toMatchObject({ failure: "input-too-large" })
+      expect("failure" in result ? result.failure : undefined).toBe("input-too-large")
       expect("document" in result).toBe(false)
       expect(result.diagnostics).toContainEqual(
         expect.objectContaining({
           code: "input-too-large",
-          line: 257,
+          line: 289,
           column: 3
         })
       )
       expect(result.diagnostics).toContainEqual(
         expect.objectContaining({
           code: "unknown-hn-fence",
-          line: 265,
+          line: 297,
           column: 3
         })
       )

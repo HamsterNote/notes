@@ -13,7 +13,7 @@ import remarkStringify from "remark-stringify"
 import { unified } from "unified"
 import type { Position } from "unist"
 import { decodeHnn, encodeHnn, HnnCodecError, type HnnDocument } from "./codec"
-import { HNN_LIMITS, HNN_TABLE_LIMITS, UUID_V4_PATTERN } from "./limits"
+import { hnnAttrByteLimit, HNN_LIMITS, HNN_TABLE_LIMITS, UUID_V4_PATTERN } from "./limits"
 import { createHnnNodeId } from "./nodeId"
 import { HNN_MARK_TYPES, HNN_NODE_TYPES, hnnSchema } from "./schema"
 import { isSafeHnnPictureUrl, isSafeHnnUrl } from "./urlPolicy"
@@ -60,11 +60,11 @@ const MARK_RANK = new Map(
   Object.keys(hnnSchema.marks).map((type, rank) => [type, rank])
 )
 // 合法 HNN JSON 经 base64url 会膨胀到约 4/3。额外预算覆盖每个 JSON-b64 fence
-// 的围栏与 meta，因此合法的接近 512 KiB HNN 仍可完成导出再导入。
-const MAX_MARKDOWN_BYTES =
-  Math.ceil(HNN_LIMITS.maxShellBytes / 3) * 4 + HNN_LIMITS.maxNodes * 128
-const MAX_MARKDOWN_LINES = 8_192
+// 的围栏与 meta，因此合法的接近外壳上限的 HNN 仍可完成导出再导入。
 const MAX_MARKDOWN_BLOCKS = HNN_LIMITS.maxNodes * 4
+const MAX_MARKDOWN_BYTES =
+  Math.ceil(HNN_LIMITS.maxShellBytes / 3) * 4 + MAX_MARKDOWN_BLOCKS * 128
+const MAX_MARKDOWN_LINES = 8_192
 const MAX_MARKDOWN_DEPTH = HNN_LIMITS.maxDepth
 const MAX_LEXICAL_WORK = HNN_LIMITS.maxNodes * 32
 const MAX_CONVERSION_NODES = HNN_LIMITS.maxNodes
@@ -133,7 +133,8 @@ function isUtf8WithinLimit(value: string, limit: number): boolean {
 /** 与 HNN codec 的 attrSize 对齐，计算 JSON 字符串后的 UTF-8 大小且不分配转义结果。 */
 function isHnnStringAttrWithinLimits(
   value: string,
-  semanticLimit: number
+  semanticLimit: number,
+  serializedLimit = Math.max(semanticLimit, HNN_LIMITS.maxAttrBytes)
 ): boolean {
   if (!isUtf8WithinLimit(value, semanticLimit)) return false
   let bytes = 2 // JSON opening and closing quotes
@@ -160,7 +161,7 @@ function isHnnStringAttrWithinLimits(
       } else bytes += 6
     } else if (unit >= 0xdc00 && unit <= 0xdfff) bytes += 6
     else bytes += 3
-    if (bytes > HNN_LIMITS.maxAttrBytes) return false
+    if (bytes > serializedLimit) return false
   }
   return true
 }
@@ -964,6 +965,7 @@ function leadingVisualIndent(value: string): { columns: number; end: number } {
  * 的绝对 visual column 展开，后续任意 body slice 都不会错误地把 tab stop 重置为 0。
  */
 function expandTabsForFenceScan(value: string): string {
+  if (!value.includes("\t")) return value
   let columns = 0
   let expanded = ""
   for (const character of value) {
@@ -1399,9 +1401,8 @@ function jsonFenceGroupAt(
   const match = /^(\d+)\/(\d+)$/u.exec(first.meta ?? "")
   if (!match) return undefined
   const total = Number(match[2])
-  // 合法导出通常只会有约 89 段；这里允许到 AST 节点预算，是为了把“段数非规范”
-  // 的完整组也作为一个整体保留，而不是在尚未验证结构时逐段吞掉相邻内容。
-  if (!Number.isSafeInteger(total) || total < 1 || total > MAX_CONVERSION_NODES)
+  // 分片由 Markdown 块预算约束。整组重组后，再按 HNN 节点预算检查。
+  if (!Number.isSafeInteger(total) || total < 1 || total > MAX_MARKDOWN_BLOCKS)
     return undefined
   const members: Extract<Content, { type: "code" }>[] = []
   for (let offset = 0; offset < total; offset += 1) {
@@ -1729,8 +1730,8 @@ function validatePlannedNodes(nodes: readonly HnnJsonNode[]): void {
     if (nodeType !== "doc") {
       if (!attrs || typeof attrs !== "object" || Array.isArray(attrs))
         fail("Markdown HNN attrs 不合法")
-      for (const value of Object.values(attrs as Record<string, unknown>)) {
-        if (jsonValueByteLength(value, HNN_LIMITS.maxAttrBytes) === undefined)
+      for (const [key, value] of Object.entries(attrs as Record<string, unknown>)) {
+        if (jsonValueByteLength(value, hnnAttrByteLimit(nodeType, key)) === undefined)
           fail("Markdown attr 超过 HNN 上限")
       }
     }
@@ -2119,7 +2120,7 @@ function jsonFenceAttrs(type: string, raw: unknown): void {
   if (type === "card" || type === "drawing" || type === "directory")
     jsonFenceString(
       attrs[type === "directory" ? "config" : "data"],
-      HNN_LIMITS.maxAttrBytes,
+      hnnAttrByteLimit(type, "data"),
       `${type} data`
     )
   if (type === "mention" || type === "resource" || type === "externalItem") {
@@ -2164,7 +2165,7 @@ function jsonFenceAttrs(type: string, raw: unknown): void {
       jsonFenceFailure("table align 不合法")
   }
   for (const [key, value] of Object.entries(attrs)) {
-    if (jsonValueByteLength(value, HNN_LIMITS.maxAttrBytes) === undefined)
+    if (jsonValueByteLength(value, hnnAttrByteLimit(type, key)) === undefined)
       jsonFenceFailure(`${key} attr 过大或不合法`)
   }
 }
@@ -2752,18 +2753,11 @@ function customFence(
         diagnostics,
         `${language} 围栏 metadata 不合法`
       )
-    return isHnnStringAttrWithinLimits(value.value, HNN_LIMITS.maxAttrBytes)
-      ? [
-          planNode(language === "hamster-note-card" ? "card" : "drawing", {
-            data: value.value
-          })
-        ]
-      : oversizedFence(
-          value,
-          diagnostics,
-          `${language} data`,
-          HNN_LIMITS.maxAttrBytes
-        )
+    const type = language === "hamster-note-card" ? "card" : "drawing"
+    const maxBytes = hnnAttrByteLimit(type, "data")
+    return isHnnStringAttrWithinLimits(value.value, maxBytes)
+      ? [planNode(type, { data: value.value })]
+      : oversizedFence(value, diagnostics, `${language} data`, maxBytes)
   }
   const { metadata, body } = parseMetadata(value.value)
   if (!metadata)
@@ -3129,8 +3123,8 @@ function convertBlockSequence(
           code: "input-too-large",
           message:
             entry && "pending" in entry
-              ? "损坏或非规范 hamster-note-json-b64 围栏无法连同原始分片和其余可识别内容完整保留在 512 KiB HNN 上限内"
-              : `Markdown 转换计划超过 HNN ${failedOverflow.nodes > MAX_CONVERSION_NODES ? "节点" : "512 KiB 外壳"}安全预算`,
+              ? "损坏或非规范 hamster-note-json-b64 围栏无法连同原始分片和其余可识别内容完整保留在 HNN 外壳上限内"
+              : `Markdown 转换计划超过 HNN ${failedOverflow.nodes > MAX_CONVERSION_NODES ? "节点" : "外壳"}安全预算`,
           ...(diagnosticPosition
             ? {
                 ...(diagnosticPosition.line === undefined
@@ -3201,11 +3195,14 @@ function withinAstBudget(root: Root, budget: MarkdownBudget): boolean {
   while (stack.length > 0) {
     const value = stack.pop()
     if (!value || typeof value !== "object") continue
+    // JSON-b64 分片已由 lexer 计入 Markdown 块预算，重组出的节点另受 HNN 转换预算约束。
+    const node = value as { type?: unknown; lang?: unknown }
+    if (node.type === "code" && node.lang === "hamster-note-json-b64") continue
     budget.astNodes += 1
     if (budget.astNodes > MAX_CONVERSION_NODES) return false
     // GFM table 有独立的小网格/节点预检；在这里按其所有 cell 计数会使通用 AST
     // 预算抢先拒绝，丢失应由 table 本身携带的位置诊断。
-    if ((value as { type?: unknown }).type === "table") continue
+    if (node.type === "table") continue
     const children = (value as { children?: unknown }).children
     if (Array.isArray(children)) for (const child of children) stack.push(child)
   }

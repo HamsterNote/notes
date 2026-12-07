@@ -29,9 +29,9 @@ export interface DrawingPayloadCandidate {
   readonly budget?: PersistedStringBudget
 }
 
-const MAX_STROKES = 128
-const MAX_POINTS_PER_STROKE = 512
-const MAX_TOTAL_POINTS = 2_048
+// 对尚未序列化的对象提前排除无法落盘的集合。合法笔画至少 30 字节，合法点至少 13 字节。
+const MAX_STROKES = Math.floor(HNN_LIMITS.maxDrawingAttrBytes / 30)
+const MAX_TOTAL_POINTS = Math.floor(HNN_LIMITS.maxDrawingAttrBytes / 13)
 const MAX_DASH_ITEMS = 32
 const MAX_ABSOLUTE_COORDINATE = 1_000_000
 const MAX_STROKE_WIDTH = 10_000
@@ -75,7 +75,8 @@ function validateDrawingShape(value: unknown): DrawingPayloadResult<void> {
   if (!rootKeys.ok) return rootKeys
   if (value["schemaVersion"] !== undefined && value["schemaVersion"] !== 2) return failure("invalid-value", "/schemaVersion", "schemaVersion 必须为 2 或省略以供 painting 迁移")
   const strokes = value["strokes"]
-  if (!(Array.isArray(strokes) && strokes.length <= MAX_STROKES)) return failure("invalid-value", "/strokes", `strokes 必须是最多 ${MAX_STROKES} 项的数组`)
+  if (!Array.isArray(strokes)) return failure("invalid-value", "/strokes", "strokes 必须是数组")
+  if (strokes.length > MAX_STROKES) return failure("attr-raw-too-large", "/strokes", "这幅画太大，保存失败")
   const strokeList: readonly unknown[] = strokes
   let points = 0
   const ids = new Set<string>()
@@ -93,10 +94,10 @@ function validateDrawingShape(value: unknown): DrawingPayloadResult<void> {
     const tool = stroke["tool"]
     if (!(typeof tool === "string" && TOOLS.includes(tool as DrawingStrokeToolV2))) return failure("invalid-value", `${strokePath}/tool`, "tool 不支持持久化")
     const strokePoints = stroke["points"]
-    if (!(Array.isArray(strokePoints) && strokePoints.length <= MAX_POINTS_PER_STROKE)) return failure("invalid-value", `${strokePath}/points`, `points 必须是最多 ${MAX_POINTS_PER_STROKE} 项的数组`)
+    if (!Array.isArray(strokePoints)) return failure("invalid-value", `${strokePath}/points`, "points 必须是数组")
     const pointList: readonly unknown[] = strokePoints
     points += pointList.length
-    if (points > MAX_TOTAL_POINTS) return failure("invalid-value", "/strokes", `全部 points 不得超过 ${MAX_TOTAL_POINTS} 项`)
+    if (points > MAX_TOTAL_POINTS) return failure("attr-raw-too-large", "/strokes", "这幅画太大，保存失败")
     for (let pointIndex = 0; pointIndex < pointList.length; pointIndex += 1) {
       const point = pointList[pointIndex]
       const pointPath = `${strokePath}/points/${pointIndex}`
@@ -132,8 +133,8 @@ function normalizeDrawingPayload(value: unknown): DrawingPayloadResult<DrawingVa
 
 /** 解析既有 attr；错误绝不被转换为一张空画板。 */
 export function parseDrawingPayload(data: string): DrawingPayloadResult<DrawingValueV2> {
-  const budget = getPersistedStringBudget(data)
-  if (budget.error !== undefined) return failure(budget.error.code, "/", budget.error.message)
+  const budget = getPersistedStringBudget(data, HNN_LIMITS.maxDrawingAttrBytes)
+  if (budget.error !== undefined) return failure(budget.error.code, "/", "这幅画太大，保存失败")
   try {
     return normalizeDrawingPayload(JSON.parse(data) as unknown)
   } catch {
@@ -146,12 +147,12 @@ export function serializeDrawingPayload(value: unknown): DrawingPayloadResult<st
   const normalized = normalizeDrawingPayload(value)
   if (!normalized.ok) return normalized
   const data = JSON.stringify(normalized.value)
-  const budget = getPersistedStringBudget(data)
-  if (budget.error !== undefined) return failure(budget.error.code, "/", budget.error.message)
+  const budget = getPersistedStringBudget(data, HNN_LIMITS.maxDrawingAttrBytes)
+  if (budget.error !== undefined) return failure(budget.error.code, "/", "这幅画太大，保存失败")
   return { ok: true, value: data }
 }
 
 export function prepareDrawingPayloadCandidate(value: unknown): DrawingPayloadCandidate {
   const result = serializeDrawingPayload(value)
-  return result.ok ? { result, budget: getPersistedStringBudget(result.value) } : { result }
+  return result.ok ? { result, budget: getPersistedStringBudget(result.value, HNN_LIMITS.maxDrawingAttrBytes) } : { result }
 }

@@ -1852,9 +1852,13 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
   })
 
   it("全屏绘图超限时保留草稿，非法旧数据保留原样", () => {
-    // 129 条笔画 > MAX_STROKES(128)：prepare 拒绝
+    // 一条包含大量原始坐标的笔画超过序列化预算。
     drawingStub.nextValue = {
-      strokes: Array.from({ length: 129 }, (_, index) => ({ id: `s${index}`, tool: "pen", points: [{ x: 0, y: 0 }] }))
+      strokes: [{
+        id: "long-stroke",
+        tool: "pen",
+        points: Array.from({ length: 30_000 }, (_, index) => ({ x: index / 31, y: index / 57 }))
+      }]
     }
     const changes: HnnDocument[] = []
     const view = render(
@@ -1872,7 +1876,7 @@ describe("内部 NoteEditor 自定义块界面（Phase 6.2/6.3）", () => {
     expect(changes).toHaveLength(0)
     const alert = within(panel).getByRole("alert")
     expect(alert.getAttribute("role")).toBe("alert")
-    expect(alert.textContent).toContain("strokes")
+    expect(alert.textContent).toBe("这幅画太大，保存失败")
     fireEvent.click(within(panel).getByText("返回笔记"))
     expect(panel.isConnected).toBe(false)
 

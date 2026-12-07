@@ -1,6 +1,6 @@
 import { Node as ProseMirrorNode } from "@tiptap/pm/model"
 import { TableMap } from "@tiptap/pm/tables"
-import { HNN_LIMITS, HNN_SCHEMA_VERSION, HNN_TABLE_LIMITS, UUID_V4_PATTERN } from "./limits"
+import { hnnAttrByteLimit, HNN_LIMITS, HNN_SCHEMA_VERSION, HNN_TABLE_LIMITS, UUID_V4_PATTERN } from "./limits"
 import { HNN_MARK_TYPES, HNN_NODE_TYPES, hnnSchema } from "./schema"
 import { jsonCharBytes, jsonStringBytes, utf8Bytes, utf8CharBytes } from "./stringBytes"
 import { isSafeHnnPictureUrl, isSafeHnnUrl } from "./urlPolicy"
@@ -50,7 +50,7 @@ const BLOCK_CONTENT_TYPES = new Set([
 const SNAPSHOT_WORK_LIMIT = HNN_LIMITS.maxNodes * 16
 // 文档深度计 node，而 snapshot 还要经过 shell/data/content/attrs 数组与对象层。
 const SNAPSHOT_DEPTH_LIMIT = HNN_LIMITS.maxDepth * 3
-// PM Node 入口在 toJSON 前只允许最终 512 KiB 外壳的两倍线性扫描工作，另加每个
+// PM Node 入口在 toJSON 前只允许最终 HNN 外壳的两倍线性扫描工作，另加每个
 // 节点的固定结构访问预算。一次字符扫描与固定字段访问会重叠，但该上界仍有界，且
 // 允许临界合法文档完成预检而不是因计数自身的常数开销被提前拒绝。
 const PROSEMIRROR_PREFLIGHT_WORK_LIMIT = HNN_LIMITS.maxShellBytes * 2 + HNN_LIMITS.maxNodes * 16
@@ -161,14 +161,14 @@ function preflightProseMirrorNode(root: ProseMirrorNode): void {
       const step = jsonCharBytes(value, index)
       bytes += step.bytes
       index += step.units
-      if (limit !== undefined && bytes > limit) throw diagnostic(path, "attr-too-large", `attr 超过 ${HNN_LIMITS.maxAttrBytes} UTF-8 字节`)
+      if (limit !== undefined && bytes > limit) throw diagnostic(path, "attr-too-large", `attr 超过 ${limit} UTF-8 字节`)
     }
     return bytes
   }
 
   /** attrs 的闭合 schema 当前只需要 JSON 原始值和 colwidth 的原始值数组。 */
-  const attrValueBytes = (value: unknown, path: string): number => {
-    if (typeof value === "string") return boundedJsonStringBytes(value, path, HNN_LIMITS.maxAttrBytes)
+  const attrValueBytes = (value: unknown, path: string, stringLimit: number): number => {
+    if (typeof value === "string") return boundedJsonStringBytes(value, path, stringLimit)
     const primitiveBytes = value === null || typeof value === "boolean" || (typeof value === "number" && Number.isFinite(value))
       ? jsonPrimitiveByteLength(value)
       : undefined
@@ -224,7 +224,7 @@ function preflightProseMirrorNode(root: ProseMirrorNode): void {
   }
 
   /** 不复制 attrs；逐个数据描述符计数，并拒绝未知或继承字段。 */
-  const attrsBytes = (value: unknown, expectedAttrs: Record<string, unknown>, path: string): number | undefined => {
+  const attrsBytes = (value: unknown, expectedAttrs: Record<string, unknown>, path: string, nodeType: string): number | undefined => {
     if (!value || typeof value !== "object" || Array.isArray(value)) throw diagnostic(path, "unsafe-pm-attrs", "ProseMirror attrs 必须是对象")
     let bytes = 2
     let count = 0
@@ -242,7 +242,7 @@ function preflightProseMirrorNode(root: ProseMirrorNode): void {
         if (!Object.hasOwn(value, key) || !(key in expectedAttrs)) throw diagnostic(`${path}/${key}`, "unsafe-pm-attrs", "ProseMirror attrs 包含未知或继承字段")
         const descriptor = Object.getOwnPropertyDescriptor(value, key)
         if (!descriptor || "get" in descriptor || "set" in descriptor || !descriptor.enumerable) throw diagnostic(`${path}/${key}`, "unsafe-pm-attrs", "ProseMirror attr 必须是可枚举数据属性")
-        const valueBytes = attrValueBytes(descriptor.value, `${path}/${key}`)
+        const valueBytes = attrValueBytes(descriptor.value, `${path}/${key}`, hnnAttrByteLimit(nodeType, key))
         bytes += (count > 0 ? 1 : 0) + jsonStringBytes(key) + 1 + valueBytes
         count += 1
       }
@@ -259,7 +259,7 @@ function preflightProseMirrorNode(root: ProseMirrorNode): void {
     const type = markValue.type?.name
     if (typeof type !== "string" || !HNN_MARK_TYPES.has(type)) throw diagnostic(`${path}/type`, "unknown-mark", `不支持的 mark ${String(type)}`)
     const expectedAttrs = hnnSchema.marks[type]?.spec.attrs ?? {}
-    const attrs = attrsBytes(markValue.attrs, expectedAttrs, `${path}/attrs`)
+    const attrs = attrsBytes(markValue.attrs, expectedAttrs, `${path}/attrs`, "")
     return 2 + jsonStringBytes("type") + 1 + jsonStringBytes(type) + (attrs === undefined ? 0 : 1 + jsonStringBytes("attrs") + 1 + attrs)
   }
 
@@ -282,7 +282,7 @@ function preflightProseMirrorNode(root: ProseMirrorNode): void {
       properties += 1
     }
 
-    const attrs = attrsBytes(node.attrs, hnnSchema.nodes[type]?.spec.attrs ?? {}, `${path}/attrs`)
+    const attrs = attrsBytes(node.attrs, hnnSchema.nodes[type]?.spec.attrs ?? {}, `${path}/attrs`, type)
     if (attrs !== undefined) {
       nodeBytes += 1 + jsonStringBytes("attrs") + 1 + attrs
       properties += 1
@@ -596,10 +596,10 @@ class Validator {
     return true
   }
 
-  attrSize(value: unknown, path: string): void {
+  attrSize(value: unknown, path: string, maxBytes: number = HNN_LIMITS.maxAttrBytes): void {
     // value 来自受控 snapshot，因此 stringify 不会读调用方对象或遭遇无界图。
     const bytes = utf8Bytes(JSON.stringify(value))
-    if (bytes > HNN_LIMITS.maxAttrBytes) this.error(path, "attr-too-large", `attr 超过 ${HNN_LIMITS.maxAttrBytes} UTF-8 字节`)
+    if (bytes > maxBytes) this.error(path, "attr-too-large", `attr 超过 ${maxBytes} UTF-8 字节`)
   }
 
   validateUrl(value: unknown, path: string): void {
@@ -622,7 +622,7 @@ class Validator {
         if (!optionalV1) this.error(appendPath(path, key), "missing-attr", `缺少必填 attr ${key}`)
         continue
       }
-      this.attrSize(attrs[key], appendPath(path, key))
+      this.attrSize(attrs[key], appendPath(path, key), hnnAttrByteLimit(type, key))
     }
 
     const nodeId = attrs["nodeId"]
@@ -659,7 +659,7 @@ class Validator {
       }
       this.requiredString(attrs["alt"], `${path}/alt`, HNN_LIMITS.maxLabelBytes, "picture alt")
     }
-    if (type === "card" || type === "drawing") this.requiredString(attrs["data"], `${path}/data`, HNN_LIMITS.maxAttrBytes, `${type} data`)
+    if (type === "card" || type === "drawing") this.requiredString(attrs["data"], `${path}/data`, hnnAttrByteLimit(type, "data"), `${type} data`)
     if (type === "directory") this.requiredString(attrs["config"], `${path}/config`, HNN_LIMITS.maxAttrBytes, "directory config")
     if (type === "mention" || type === "resource" || type === "externalItem") {
       this.requiredString(attrs["resourceId"], `${path}/resourceId`, HNN_LIMITS.maxIdentifierBytes, "resourceId")

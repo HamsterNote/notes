@@ -27,25 +27,23 @@ function shellBytes(value: unknown): number {
   return new TextEncoder().encode(JSON.stringify(value)).byteLength
 }
 
-/** 构造刚好满足目标 UTF-8 外壳大小的纯 ASCII 文档，用于边界检查。 */
-function shellAtBytes(targetBytes: number): Record<string, unknown> {
-  const content: Record<string, unknown>[] = [paragraph("x", generatedId(0))]
-  const data = { type: "doc", content }
-  const shell: Record<string, unknown> = { schemaVersion: 1, data }
-  let nextId = 1
-  while (shellBytes(shell) < targetBytes) {
-    const current = shellBytes(shell)
-    const withText = structuredClone(shell)
-    ;((withText["data"] as Record<string, unknown>)["content"] as unknown[]).push(paragraph("x", generatedId(nextId)))
-    const overhead = shellBytes(withText) - current - 1
-    const remaining = targetBytes - current
-    if (remaining > overhead && remaining - overhead <= HNN_LIMITS.maxAttrBytes) {
-      content.push(paragraph("x".repeat(remaining - overhead), generatedId(nextId)))
-      break
-    }
-    content.push(paragraph("x".repeat(HNN_LIMITS.maxAttrBytes), generatedId(nextId)))
-    nextId += 1
+function drawing(dataLength: number, nodeId: string) {
+  return { type: "drawing", attrs: { nodeId, data: "x".repeat(dataLength) } }
+}
+
+/** 精确填满外壳，并留一个短文本段落供 PM 边界测试添加一个字节。 */
+function shellAtBytes(targetBytes: number) {
+  let nextId = 0
+  const content: Record<string, unknown>[] = [paragraph("x", generatedId(nextId++))]
+  const shell = { schemaVersion: 1, data: { type: "doc", content } }
+  const drawingOverhead = shellBytes(drawing(0, generatedId(0))) + 1
+  let remaining = targetBytes - shellBytes(shell)
+  while (remaining > HNN_LIMITS.maxAttrBytes) {
+    const length = Math.min(remaining - drawingOverhead, HNN_LIMITS.maxDrawingAttrBytes - 2)
+    content.unshift(drawing(length, generatedId(nextId++)))
+    remaining -= length + drawingOverhead
   }
+  content[content.length - 1] = paragraph("x".repeat(remaining + 1), generatedId(0))
   expect(shellBytes(shell)).toBe(targetBytes)
   return shell
 }
@@ -290,7 +288,7 @@ describe("HNN v1 codec", () => {
     expect(cell?.["attrs"]).toMatchObject({ colspan: 1, rowspan: 1, colwidth: null, align: null })
   })
 
-  it("按原始 v1 外壳计算字节上限，并对规范输出超限的两个编码入口统一失败", () => {
+  it("按原始 v1 外壳计算字节上限，并对规范输出超限的两个编码入口统一失败", { timeout: 15000 }, () => {
     let nextId = 0
     const nodeId = () => generatedId(nextId++)
     const legacyCell = () => ({
@@ -307,15 +305,12 @@ describe("HNN v1 codec", () => {
         content: Array.from({ length: 64 }, legacyCell)
       }))
     }]
-    // 512 个节点正好用尽，避免测试本身依赖超过节点预算的填充方式。
-    for (let index = 0; index < 62; index += 1) content.push(paragraph("x", nodeId()))
+    for (let index = 0; index < 8; index += 1) content.push(drawing(0, nodeId()))
     const legacy = { schemaVersion: 1, data: { type: "doc", content } }
     let remaining = HNN_LIMITS.maxShellBytes - shellBytes(legacy)
     for (const block of content.slice(1)) {
-      const text = ((block["content"] as Record<string, unknown>[])[0]?.["text"] as string | undefined)
-      const addition = Math.min(remaining, HNN_LIMITS.maxAttrBytes - (text?.length ?? 0))
-      if (addition <= 0) continue
-      ;((block["content"] as Record<string, unknown>[])[0]!)["text"] = `${text}${"x".repeat(addition)}`
+      const addition = Math.min(remaining, HNN_LIMITS.maxDrawingAttrBytes - 2)
+      ;(block["attrs"] as { data: string }).data = "x".repeat(addition)
       remaining -= addition
     }
     expect(remaining).toBe(0)
@@ -559,14 +554,15 @@ describe("HNN v1 codec", () => {
     ;((oversized["data"] as Record<string, unknown>)["content"] as unknown[])[0] = paragraph("x".repeat(HNN_LIMITS.maxShellBytes))
     expect(diagnostics(oversized).diagnostics.some((item) => item.code === "shell-too-large")).toBe(true)
 
-    // 512 KiB 是 v1 当前契约，但保留原 256 KiB 回归，避免未来边界回退成旧值。
+    // 保留旧有文档大小的兼容回归。
     const shellAtFormerLimit = shellAtBytes(256 * 1024)
     expect(() => decodeHnn(shellAtFormerLimit)).not.toThrow()
+    expect(() => decodeHnn(shellAtBytes(512 * 1024))).not.toThrow()
 
-    const shellAtLimit = shellAtBytes(512 * 1024)
+    const shellAtLimit = shellAtBytes(HNN_LIMITS.maxShellBytes)
     expect(() => decodeHnn(shellAtLimit)).not.toThrow()
-    expect(HNN_LIMITS.maxShellBytes).toBe(512 * 1024)
-    const shellOneOver = shellAtBytes(512 * 1024 + 1)
+    expect(HNN_LIMITS.maxShellBytes).toBe(8 * 1024 * 1024)
+    const shellOneOver = shellAtBytes(HNN_LIMITS.maxShellBytes + 1)
     expect(diagnostics(shellOneOver).diagnostics.some((item) => item.code === "shell-too-large")).toBe(true)
 
     const input = validHnn()
@@ -633,12 +629,12 @@ describe("HNN v1 codec", () => {
     }
   })
 
-  it("PM 入口精确接受 512 KiB canonical 外壳，并在超出一字节前拒绝", () => {
+  it("PM 入口精确接受 8 MiB canonical 外壳，并在超出一字节前拒绝", { timeout: 15000 }, () => {
     const exact = decodeHnn(shellAtBytes(HNN_LIMITS.maxShellBytes))
     expect(() => encodeHnn(exact)).not.toThrow()
 
     // shellAtBytes 的最后一个段落为精确填充的短文本；直接多一个 ASCII 字符即得到
-    // canonical shell 的 512 KiB + 1 PM Node，且整个构造过程不调用该实例 toJSON。
+    // canonical shell 的 8 MiB + 1 PM Node，且整个构造过程不调用该实例 toJSON。
     const oneOverShell = shellAtBytes(HNN_LIMITS.maxShellBytes)
     const blocks = (oneOverShell["data"] as Record<string, unknown>)["content"] as Record<string, unknown>[]
     const finalText = ((blocks.at(-1)! ["content"] as Record<string, unknown>[])[0]! ["text"] as string)

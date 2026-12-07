@@ -25,6 +25,20 @@ async function draw(page, dialog, from, to) {
   await page.mouse.up()
 }
 
+async function scribble(page, dialog) {
+  const canvas = await dialog.locator(".hn-editor-drawing__surface svg").first().boundingBox()
+  assert.ok(canvas)
+  const point = (index) => {
+    const t = index * Math.PI / 95
+    const amplitude = 1 - index / 1500
+    return [canvas.x + 320 + 230 * amplitude * Math.sin(t), canvas.y + 265 + 80 * amplitude * Math.sin(t * 1.51)]
+  }
+  await page.mouse.move(...point(0))
+  await page.mouse.down()
+  for (let index = 1; index <= 540; index += 1) await page.mouse.move(...point(index))
+  await page.mouse.up()
+}
+
 async function noDrawingDrawer(page) {
   assert.equal(await page.locator(".hn-editor-data-drawer--drawing, .hn-editor-drawing-canvas").count(), 0)
 }
@@ -79,7 +93,9 @@ try {
       await noDrawingDrawer(page)
       assert.equal(await drawings.count(), 2)
       assert.equal(await page.locator(".tiptap p").first().textContent(), "保留的正文")
-      await draw(page, dialog, [20, 100], [Math.min(width - 25, 580), 105])
+      const checkLargeStroke = mount === "editor" && width === 1280
+      if (checkLargeStroke) await scribble(page, dialog)
+      else await draw(page, dialog, [20, 100], [Math.min(width - 25, 580), 105])
       await button(dialog, "保存绘图").click()
       await dialog.waitFor({ state: "hidden", timeout: 4000 }).catch(async error => {
         throw new Error(`首笔绘图未关闭：${await dialog.innerText()}\n${errors.join("\n")}`, { cause: error })
@@ -97,6 +113,18 @@ try {
       assert.ok(Math.abs(wide.width / wide.height / wide.ratio - 1) < 0.06)
       assert.ok(await firstPreview.locator("path, line").count() > 0)
       assert.equal(await preview.getAttribute("viewBox"), original)
+      if (checkLargeStroke) {
+        const data = await page.evaluate(() => {
+          const note = JSON.parse(localStorage.getItem("note-drawing-false-false"))
+          return note.data.content.find(node => node.type === "drawing").attrs.data
+        })
+        const { strokes } = JSON.parse(data)
+        const bytes = Buffer.byteLength(JSON.stringify(data), "utf8")
+        assert.equal(strokes.length, 1)
+        assert.ok(strokes[0].points.length > 512)
+        assert.ok(bytes > 8192)
+        console.log(`PASS 长涂鸦保存并显示缩略图，1 笔 / ${strokes[0].points.length} 点 / 原始 ${Buffer.byteLength(data, "utf8")} B / HNN 转义后 ${bytes} B`)
+      }
 
       await blockMenu(page, 2, "转换为", "转换为绘图")
       const confirm = page.getByRole(width <= 840 ? "button" : "menuitem", exact("确认丢弃内容并转换为绘图"))

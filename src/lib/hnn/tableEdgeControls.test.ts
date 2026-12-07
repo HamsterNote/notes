@@ -91,13 +91,19 @@ function emptyTableDocument(rows: number, cols: number): HnnDocument {
   }
 }
 
-/** 大文本段落 + 单列表格：用于构造逼近 512 KiB 外壳上限的合法文档。 */
+/** 绘图、文本段落与单列表格用于构造逼近 HNN 外壳上限的文档。 */
 function budgetTableDocument(paragraphCount: number, textLen: number, tableRows: number): HnnDocument {
   const content: unknown[] = Array.from({ length: paragraphCount }, () => ({
     type: "paragraph",
     attrs: { nodeId: nid() },
     ...(textLen > 0 ? { content: [{ type: "text", text: "x".repeat(textLen) }] } : {})
   }))
+  for (let index = 0; index < 7; index += 1) {
+    content.push({
+      type: "drawing",
+      attrs: { nodeId: nid(), data: "x".repeat(HNN_LIMITS.maxDrawingAttrBytes - 2) }
+    })
+  }
   content.push({
     type: "table",
     attrs: { nodeId: nid() },
@@ -586,7 +592,7 @@ describe("tableEdgeControls：预算、历史栅栏与 ID（oracle 7.5 回归）
     expect(session.undo()).toBe(false)
   })
 
-  it("512 KiB 外壳预算：合法临界文档增行越过外壳上限，激活拒绝、零变更", () => {
+  it("8 MiB 外壳预算：合法临界文档增行越过外壳上限，激活拒绝、零变更", { timeout: 30_000 }, () => {
     const shellLen = (doc: HnnDocument) => {
       try {
         return JSON.stringify(encodeHnn(doc.data)).length
@@ -594,7 +600,7 @@ describe("tableEdgeControls：预算、历史栅栏与 ID（oracle 7.5 回归）
         return Number.POSITIVE_INFINITY
       }
     }
-    const count = 70
+    const count = 140
     // 用两档文本长度测“纯每字符增量”，避免把段落内容字段的固定开销摊进斜率。
     const lenA = 1000
     const baseA = shellLen(budgetTableDocument(count, lenA, 1))

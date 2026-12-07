@@ -1,13 +1,15 @@
 /** HNN v1 的保守资源上限，所有大小均按 UTF-8 字节计。 */
 export const HNN_LIMITS = {
   /** 单个 HNN JSON 外壳的最大序列化大小，避免不可信输入占用过多内存。 */
-  maxShellBytes: 512 * 1024,
+  maxShellBytes: 8 * 1024 * 1024,
   /** 文档节点树最大深度，doc 自身计为第一层。 */
   maxDepth: 32,
   /** 一个文档允许的节点总数，文本节点同样计数。 */
   maxNodes: 512,
-  /** 任一持久化 attr 的最大序列化 UTF-8 大小。 */
+  /** 普通持久化 attr 的最大序列化 UTF-8 大小。 */
   maxAttrBytes: 8 * 1024,
+  /** drawing.data 的独立 UTF-8 预算，含 HNN JSON 转义。 */
+  maxDrawingAttrBytes: 1024 * 1024,
   /** 普通展示字符串的上限，避免把大对象伪装成简短元数据。 */
   maxLabelBytes: 512,
   /** 资源标识、文件名、语言等短标识符的上限。 */
@@ -25,6 +27,10 @@ export const HNN_TABLE_LIMITS = {
   maxSpan: 64,
   maxColumnWidth: HNN_LIMITS.maxAttrBytes
 } as const
+
+export function hnnAttrByteLimit(nodeType: string, attr: string): number {
+  return nodeType === "drawing" && attr === "data" ? HNN_LIMITS.maxDrawingAttrBytes : HNN_LIMITS.maxAttrBytes
+}
 
 export const HNN_SCHEMA_VERSION = 1 as const
 
